@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"strings"
 	"sync"
 	"time"
 )
@@ -335,6 +336,7 @@ func (g *Game) handleAITurn(info TurnInfo) {
 			// Fall back to the chain's original word
 			result = g.State.Chains[info.ChainIdx].OriginalWord
 		}
+		result = Truncate(strings.TrimSpace(result), MaxGuessLen)
 	} else {
 		log.Printf("[game] AI %q drawing prompt=%q (round %d, chain %d)",
 			playerName, info.Prompt, g.State.Round, info.ChainIdx)
@@ -382,8 +384,6 @@ func aiFallbackDrawing(chain *Chain) string {
 	return "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(svg))
 }
 
-const maxDrawingBytes = 5 * 1024 * 1024 // 5MB max for drawing data URLs
-
 type submitDrawingData struct {
 	Drawing string `json:"drawing"`
 }
@@ -397,8 +397,12 @@ func (g *Game) handleSubmitDrawing(playerID string, data json.RawMessage) {
 		g.send(playerID, OutgoingMessage{Type: MsgError, Data: map[string]string{"message": "invalid data"}})
 		return
 	}
-	if len(d.Drawing) > maxDrawingBytes {
+	if len(d.Drawing) > MaxDrawingBytes {
 		g.send(playerID, OutgoingMessage{Type: MsgError, Data: map[string]string{"message": "drawing too large"}})
+		return
+	}
+	if !ValidDrawing(d.Drawing) {
+		g.send(playerID, OutgoingMessage{Type: MsgError, Data: map[string]string{"message": "invalid drawing"}})
 		return
 	}
 	if !g.State.SubmitDrawing(playerID, d.Drawing) {
@@ -423,6 +427,7 @@ func (g *Game) handleSubmitGuess(playerID string, data json.RawMessage) {
 		g.send(playerID, OutgoingMessage{Type: MsgError, Data: map[string]string{"message": "invalid data"}})
 		return
 	}
+	d.Guess = Truncate(strings.TrimSpace(d.Guess), MaxGuessLen)
 	if !g.State.SubmitGuess(playerID, d.Guess) {
 		g.send(playerID, OutgoingMessage{Type: MsgError, Data: map[string]string{"message": "cannot submit guess now"}})
 		return

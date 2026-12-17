@@ -1,5 +1,7 @@
 package game
 
+import "crypto/subtle"
+
 type GamePhase int
 
 const (
@@ -98,9 +100,14 @@ func (gs *GameState) FindPlayer(id string) *Player {
 	return nil
 }
 
+// FindPlayerByToken returns the human player holding token. AI players have
+// no token, so an empty token never matches.
 func (gs *GameState) FindPlayerByToken(token string) *Player {
+	if token == "" {
+		return nil
+	}
 	for _, p := range gs.Players {
-		if p.Token == token {
+		if p.Token != "" && subtle.ConstantTimeCompare([]byte(p.Token), []byte(token)) == 1 {
 			return p
 		}
 	}

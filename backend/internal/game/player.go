@@ -1,6 +1,7 @@
 package game
 
 import (
+	crand "crypto/rand"
 	"math/rand"
 
 	"github.com/google/uuid"
@@ -21,13 +22,15 @@ type Player struct {
 	Index int        `json:"index"`
 }
 
+// NewHumanPlayer creates a player with a public ID and a separate secret
+// token. The ID is shared with every player in the game, so it must not be
+// derived from the token.
 func NewHumanPlayer(name string) *Player {
-	token := uuid.New().String()
 	return &Player{
-		ID:    token[:8],
+		ID:    uuid.New().String()[:8],
 		Name:  name,
 		Type:  HumanPlayer,
-		Token: token,
+		Token: crand.Text(),
 	}
 }
 

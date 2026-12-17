@@ -121,9 +121,8 @@ func (res *IPResolver) peerIP(r *http.Request) string {
 	return peer
 }
 
-// RateLimitMiddleware limits bursts: 5 per IP per minute, 30 global per minute.
-func RateLimitMiddleware(ips *IPResolver, next http.Handler) http.Handler {
-	rl := NewRateLimiter(5, 30, time.Minute)
+// RateLimitMiddleware rejects requests that exceed rl, keyed by client IP.
+func RateLimitMiddleware(ips *IPResolver, rl *RateLimiter, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !rl.Allow(ips.ClientIP(r)) {
 			httpError(w, "too many attempts, try again later", http.StatusTooManyRequests)

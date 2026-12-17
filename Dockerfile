@@ -1,5 +1,5 @@
 # Stage 1: Build frontend
-FROM node:22-alpine AS frontend
+FROM node:26-alpine AS frontend
 WORKDIR /app
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
@@ -7,7 +7,7 @@ COPY frontend/ ./
 RUN npm run build
 
 # Stage 2: Build backend
-FROM golang:1.26-alpine AS backend
+FROM golang:1.27-alpine AS backend
 WORKDIR /app
 COPY backend/go.mod backend/go.sum ./
 RUN go mod download
@@ -15,7 +15,7 @@ COPY backend/ ./
 RUN CGO_ENABLED=0 go build -o server ./cmd/server
 
 # Stage 3: Final image
-FROM alpine:3.21
+FROM alpine:3.25
 RUN apk add --no-cache ca-certificates mailcap
 WORKDIR /app
 # UK IP ranges (IPv4 + IPv6) used to restrict game creation. Fetched at build
@@ -34,5 +34,8 @@ ENV ALLOWED_COUNTRIES=GB \
     CLOUDFLARE_IP_FILES=/app/geo/cf-v4.txt,/app/geo/cf-v6.txt
 COPY --from=backend /app/server .
 COPY --from=frontend /app/dist ./static
+# Run as an unprivileged user; the app only needs to read its files.
+RUN addgroup -S app && adduser -S -G app -H -D app
+USER app
 EXPOSE 8080
 CMD ["./server"]

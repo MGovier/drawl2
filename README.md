@@ -32,8 +32,8 @@ frontend/                 React + TypeScript (Vite)
 
 ### Prerequisites
 
-- Go 1.24+
-- Node.js 20+
+- Go 1.27+
+- Node.js 22.12+ (26 LTS recommended)
 
 ### Running locally
 
@@ -60,6 +60,7 @@ Open `http://localhost:5173`.
 | `GEO_ALLOWLIST_FILES` | Comma-separated CIDR list files; only IPs in these ranges (plus loopback/private) may create games. Used when Cloudflare gives no country (direct requests, or `XX`). Unset = anywhere. The Docker image sets this to UK ranges from ipdeny.com. |
 | `DAILY_GAME_LIMIT` | Games each IP may create per rolling 24h (default `5`, `0` = unlimited). |
 | `GLOBAL_DAILY_GAME_LIMIT` | Games all IPs together may create per rolling 24h (default `0` = unlimited). |
+| `WS_ALLOWED_ORIGINS` | Comma-separated extra origins (host patterns, e.g. `app.example.com`) allowed to open WebSockets. Same-origin connections are always allowed (including via the Vite dev proxy, which keeps the browser's Host); any other origin is rejected. Only needed if the frontend is served from a different origin. |
 | `CLOUDFLARE_IP_FILES` | Comma-separated Cloudflare CIDR list files. Requests from these ranges have their client IP read from `CF-Connecting-IP`. The Docker image sets this from cloudflare.com/ips. |
 
 The connecting IP is taken from Fly.io's `Fly-Client-IP` header (or the connection address). If that is a Cloudflare proxy, the real client IP comes from `CF-Connecting-IP`; the header is ignored from any other source, so it can't be spoofed by calling the Fly app directly. Limits are held in memory, so they reset when the machine restarts.
