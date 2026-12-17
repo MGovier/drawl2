@@ -194,3 +194,19 @@ func TestWebSocket_RejectsOversizedMessage(t *testing.T) {
 		t.Errorf("close status = %v (err %v), want StatusMessageTooBig", websocket.CloseStatus(err), err)
 	}
 }
+
+func TestSetStaticCacheHeaders(t *testing.T) {
+	cases := map[string]string{
+		"/":                       "no-cache",
+		"/index.html":             "no-cache",
+		"/some/spa/route":         "no-cache",
+		"/assets/index-abc123.js": "public, max-age=31536000, immutable",
+	}
+	for path, want := range cases {
+		rec := httptest.NewRecorder()
+		setStaticCacheHeaders(rec, path)
+		if got := rec.Header().Get("Cache-Control"); got != want {
+			t.Errorf("%s: Cache-Control = %q, want %q", path, got, want)
+		}
+	}
+}
