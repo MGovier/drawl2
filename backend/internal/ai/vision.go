@@ -22,7 +22,8 @@ func (h *Handler) GuessDrawing(imageDataURL string) (string, error) {
 	}
 
 	body := map[string]any{
-		"model": "gpt-5-mini",
+		"model":     "gpt-6-luna",
+		"reasoning": map[string]any{"effort": "low"},
 		"input": []map[string]any{
 			{
 				"role": "user",
@@ -41,7 +42,7 @@ func (h *Handler) GuessDrawing(imageDataURL string) (string, error) {
 	}
 
 	data, _ := json.Marshal(body)
-	log.Printf("[ai/vision] POST responses model=gpt-5-mini image_size=%d", len(resized))
+	log.Printf("[ai/vision] POST responses model=gpt-6-luna image_size=%d", len(resized))
 
 	req, _ := http.NewRequest("POST", "https://api.openai.com/v1/responses", bytes.NewReader(data))
 	req.Header.Set("Content-Type", "application/json")

@@ -16,7 +16,7 @@ func (h *Handler) DrawPrompt(prompt string) (string, error) {
 	}
 
 	body := map[string]any{
-		"model":      "gpt-image-1-mini",
+		"model":      "gpt-image-2.6-flare",
 		"prompt":     fmt.Sprintf("A quick, messy doodle drawn in 30 seconds by someone bad at drawing, on a plain white background. Drawn with thick wobbly marker pen lines in only black, red, blue, green or yellow. The drawing is a rough attempt at '%s'. It should look like a real person's rushed Pictionary sketch — stick figures, wonky shapes, uneven lines, childlike proportions. No shading, no detail, no text, no labels, no speech bubbles. Just simple crude outlines.", prompt),
 		"n":          1,
 		"size":       "1024x1024",
@@ -25,7 +25,7 @@ func (h *Handler) DrawPrompt(prompt string) (string, error) {
 	}
 
 	data, _ := json.Marshal(body)
-	log.Printf("[ai/draw] POST images/generations model=gpt-image-1-mini prompt=%q", prompt)
+	log.Printf("[ai/draw] POST images/generations model=gpt-image-2.6-flare prompt=%q", prompt)
 
 	req, _ := http.NewRequest("POST", "https://api.openai.com/v1/images/generations", bytes.NewReader(data))
 	req.Header.Set("Content-Type", "application/json")
