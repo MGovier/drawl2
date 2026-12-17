@@ -7,4 +7,4 @@ require (
 	nhooyr.io/websocket v1.8.17
 )
 
-require golang.org/x/image v0.36.0
+require golang.org/x/image v0.41.0
