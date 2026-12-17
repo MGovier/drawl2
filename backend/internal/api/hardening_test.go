@@ -208,3 +208,37 @@ func TestStaticHandler_NoDirectoryListing(t *testing.T) {
 		t.Errorf("POST / status = %d, want 405", w.Code)
 	}
 }
+
+func TestStaticHandler_ContentTypes(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string]string{
+		"index.html":             "text/html; charset=utf-8",
+		"assets/index-abc.js":    "text/javascript; charset=utf-8",
+		"assets/index-abc.css":   "text/css; charset=utf-8",
+		"favicon.ico":            "image/x-icon",
+		"robots.txt":             "text/plain; charset=utf-8",
+		"site.webmanifest":       "application/manifest+json",
+		"assets/font-abc.woff2":  "font/woff2",
+		"assets/font-abc.woff":   "font/woff",
+		"assets/logo-abc.svg":    "image/svg+xml",
+		"assets/drawing-abc.png": "image/png",
+		"assets/index-abc.json":  "application/json",
+	}
+	for name := range files {
+		p := filepath.Join(dir, name)
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		os.WriteFile(p, []byte("x"), 0o644)
+	}
+	h := staticHandler(dir)
+	for name, want := range files {
+		path := "/" + name
+		if name == "index.html" {
+			path = "/" // the file server redirects /index.html to /
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		if got := w.Header().Get("Content-Type"); got != want {
+			t.Errorf("%s: Content-Type = %q, want %q", name, got, want)
+		}
+	}
+}

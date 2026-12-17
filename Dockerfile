@@ -19,31 +19,22 @@ RUN go mod download
 COPY backend/ ./
 RUN CGO_ENABLED=0 go build -trimpath -o server ./cmd/server
 
-# Stage 3: Fetch data files. The final image has no shell or package manager,
-# so they're gathered here.
-FROM cgr.dev/chainguard/wolfi-base:latest@sha256:349d1adbd25aa286f696c7b98fecf82e61949dffb6bc10f408958125ef678464 AS data
-# mailcap provides /etc/mime.types, which Go uses to set static files'
-# Content-Type (its built-in table only covers common web types).
-RUN apk add --no-cache curl mailcap
-WORKDIR /geo
-# Cloudflare proxy ranges, so the server can tell requests that come through
-# Cloudflare and read their client IP and country from CF-Connecting-IP and
-# CF-IPCountry. Fetched at build time so each deploy picks up current ranges;
-# the build fails if unavailable.
-RUN curl -fsS --proto '=https' -o cf-v4.txt https://www.cloudflare.com/ips-v4/ \
- && curl -fsS --proto '=https' -o cf-v6.txt https://www.cloudflare.com/ips-v6/ \
- && test -s cf-v4.txt && test -s cf-v6.txt
-
-# Stage 4: Final image. chainguard/static is distroless: CA certificates,
+# Stage 3: Final image. chainguard/static is distroless: CA certificates,
 # timezone data and a non-root user, but no shell or package manager.
 FROM cgr.dev/chainguard/static:latest@sha256:9616212efb30553fb3426d2ce6dc82ff0c0199b209052683a76401331b654b80
 WORKDIR /app
-COPY --from=data /etc/mime.types /etc/mime.types
-COPY --from=data /geo ./geo
+# Cloudflare's proxy ranges, so the server can tell requests that came through
+# Cloudflare and read the client's IP and country from its headers. BuildKit
+# re-fetches them on every build, so each deploy has the current ranges, and
+# fails the build if they can't be fetched. (Remote files are added as
+# root-only, hence --chmod. That mode would also apply to any directory ADD
+# created, so the files go straight into /app.)
+ADD --chmod=0444 https://www.cloudflare.com/ips-v4/ cloudflare-ips-v4.txt
+ADD --chmod=0444 https://www.cloudflare.com/ips-v6/ cloudflare-ips-v6.txt
 COPY --from=backend /app/server .
 COPY --from=frontend /app/dist ./static
 ENV ALLOWED_COUNTRIES=GB \
-    CLOUDFLARE_IP_FILES=/app/geo/cf-v4.txt,/app/geo/cf-v6.txt
+    CLOUDFLARE_IP_FILES=/app/cloudflare-ips-v4.txt,/app/cloudflare-ips-v6.txt
 # Run as the image's unprivileged user; the app only needs to read its files.
 USER 65532:65532
 EXPOSE 8080

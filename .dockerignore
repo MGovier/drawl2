@@ -1,3 +1,9 @@
-frontend/node_modules
-backend/tmp
 .git
+.env
+.env.*
+**/.env
+**/.env.*
+frontend/node_modules
+frontend/dist
+backend/server
+backend/tmp
