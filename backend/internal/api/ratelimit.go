@@ -85,6 +85,31 @@ type IPResolver struct {
 }
 
 func (res *IPResolver) ClientIP(r *http.Request) string {
+	ip, _ := res.Resolve(r)
+	return ip
+}
+
+// Resolve returns the client IP and, for requests proxied by Cloudflare, the
+// country Cloudflare geolocated them to (CF-IPCountry, e.g. "GB"). country is
+// empty when the request didn't come via Cloudflare or Cloudflare doesn't know
+// ("XX").
+func (res *IPResolver) Resolve(r *http.Request) (ip, country string) {
+	peer := res.peerIP(r)
+	if res != nil && res.Cloudflare != nil && res.Cloudflare.Contains(peer) {
+		ip = peer
+		if cf := strings.TrimSpace(r.Header.Get("CF-Connecting-IP")); cf != "" {
+			ip = cf
+		}
+		country = strings.ToUpper(strings.TrimSpace(r.Header.Get("CF-IPCountry")))
+		if country == "XX" {
+			country = ""
+		}
+		return ip, country
+	}
+	return peer, ""
+}
+
+func (res *IPResolver) peerIP(r *http.Request) string {
 	peer := strings.TrimSpace(r.Header.Get("Fly-Client-IP"))
 	if peer == "" {
 		host, _, err := net.SplitHostPort(r.RemoteAddr)
@@ -92,11 +117,6 @@ func (res *IPResolver) ClientIP(r *http.Request) string {
 			host = r.RemoteAddr
 		}
 		peer = host
-	}
-	if res != nil && res.Cloudflare != nil && res.Cloudflare.Contains(peer) {
-		if cf := strings.TrimSpace(r.Header.Get("CF-Connecting-IP")); cf != "" {
-			return cf
-		}
 	}
 	return peer
 }

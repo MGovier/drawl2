@@ -12,12 +12,16 @@ import (
 )
 
 type Handlers struct {
-	Hub       *hub.Hub
-	Registry  *ws.ClientRegistry
-	AI        game.AIHandler
-	IP        *IPResolver    // nil = use the connecting peer's IP
-	Geo       *geo.Allowlist // nil = no location restriction
-	GameLimit *RateLimiter   // nil = no limit on game creation
+	Hub      *hub.Hub
+	Registry *ws.ClientRegistry
+	AI       game.AIHandler
+	IP       *IPResolver    // nil = use the connecting peer's IP
+	Geo      *geo.Allowlist // fallback IP-range check; nil = none
+
+	// AllowedCountries are ISO codes (e.g. "GB") checked against Cloudflare's
+	// CF-IPCountry on requests proxied by Cloudflare. Empty = not used.
+	AllowedCountries []string
+	GameLimit        *RateLimiter // nil = no limit on game creation
 }
 
 type createGameRequest struct {
@@ -31,9 +35,9 @@ type createGameResponse struct {
 }
 
 func (h *Handlers) CreateGame(w http.ResponseWriter, r *http.Request) {
-	ip := h.IP.ClientIP(r)
-	if h.Geo != nil && !h.Geo.Allowed(ip) {
-		log.Printf("[api] create rejected: ip=%s outside allowed region", ip)
+	ip, country := h.IP.Resolve(r)
+	if !h.locationAllowed(ip, country) {
+		log.Printf("[api] create rejected: ip=%s country=%q outside allowed region", ip, country)
 		httpError(w, "sorry, new games can only be created from the UK", http.StatusForbidden)
 		return
 	}
@@ -79,6 +83,25 @@ func (h *Handlers) CreateGame(w http.ResponseWriter, r *http.Request) {
 		Token:    host.Token,
 		PlayerID: host.ID,
 	})
+}
+
+// locationAllowed prefers Cloudflare's geolocation when the request came via
+// Cloudflare (it handles VPN/relay egress such as iCloud Private Relay, whose
+// addresses are registered to Cloudflare rather than the user's country), and
+// falls back to the IP-range allowlist otherwise.
+func (h *Handlers) locationAllowed(ip, country string) bool {
+	if country != "" && len(h.AllowedCountries) > 0 {
+		for _, c := range h.AllowedCountries {
+			if strings.EqualFold(c, country) {
+				return true
+			}
+		}
+		return false
+	}
+	if h.Geo != nil {
+		return h.Geo.Allowed(ip)
+	}
+	return true
 }
 
 type joinGameRequest struct {

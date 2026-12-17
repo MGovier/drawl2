@@ -52,6 +52,16 @@ func main() {
 		log.Printf("Trusting CF-Connecting-IP from %d Cloudflare ranges", cf.Len())
 	}
 
+	var allowedCountries []string
+	if v := os.Getenv("ALLOWED_COUNTRIES"); v != "" {
+		for _, c := range strings.Split(v, ",") {
+			if c = strings.TrimSpace(c); c != "" {
+				allowedCountries = append(allowedCountries, strings.ToUpper(c))
+			}
+		}
+		log.Printf("Game creation via Cloudflare restricted to countries %v", allowedCountries)
+	}
+
 	perIP := envInt("DAILY_GAME_LIMIT", 5)
 	global := envInt("GLOBAL_DAILY_GAME_LIMIT", 0)
 	gameLimit := api.NewRateLimiter(perIP, global, 24*time.Hour)
@@ -60,7 +70,7 @@ func main() {
 	h := hub.New()
 	registry := ws.NewClientRegistry()
 	wsHandler := ws.NewHandler(h, registry)
-	handlers := &api.Handlers{Hub: h, Registry: registry, AI: aiHandler, IP: ipResolver, Geo: allowlist, GameLimit: gameLimit}
+	handlers := &api.Handlers{Hub: h, Registry: registry, AI: aiHandler, IP: ipResolver, Geo: allowlist, AllowedCountries: allowedCountries, GameLimit: gameLimit}
 	router := api.NewRouter(h, registry, wsHandler, handlers)
 
 	log.Printf("Starting server on :%s", port)
