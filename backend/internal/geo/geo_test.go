@@ -57,3 +57,18 @@ func TestLoadFiles_Errors(t *testing.T) {
 		t.Error("expected error for empty list")
 	}
 }
+
+func TestContains_NoPrivateException(t *testing.T) {
+	f := filepath.Join(t.TempDir(), "cf")
+	os.WriteFile(f, []byte("173.245.48.0/20"), 0o644) // no trailing newline
+	a, err := LoadFiles(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !a.Contains("173.245.48.10") {
+		t.Error("expected contained")
+	}
+	if a.Contains("127.0.0.1") || a.Contains("10.0.0.1") {
+		t.Error("Contains must not special-case loopback/private")
+	}
+}

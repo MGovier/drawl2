@@ -1,6 +1,7 @@
 package api
 
 import (
+	"drawl/internal/geo"
 	"net"
 	"net/http"
 	"strings"
@@ -71,25 +72,40 @@ func pruneOld(times []time.Time, cutoff time.Time) []time.Time {
 	return kept
 }
 
-// clientIP returns the caller's IP. On Fly.io the edge proxy sets
-// Fly-Client-IP (overwriting any client-supplied value), so it can be trusted.
-// X-Forwarded-For is not used because clients can prepend arbitrary values.
-func clientIP(r *http.Request) string {
-	if ip := strings.TrimSpace(r.Header.Get("Fly-Client-IP")); ip != "" {
-		return ip
+// IPResolver works out the real client IP for a request.
+//
+// The connecting peer is taken from Fly-Client-IP (set by Fly.io's edge,
+// which overwrites any client-supplied value) or the TCP remote address.
+// If that peer is a Cloudflare proxy, the client is taken from
+// CF-Connecting-IP instead. That header is only trusted from Cloudflare
+// addresses, so it can't be spoofed by hitting the Fly app directly.
+// X-Forwarded-For is never used because clients can prepend to it.
+type IPResolver struct {
+	Cloudflare *geo.Allowlist // nil = don't trust CF-Connecting-IP
+}
+
+func (res *IPResolver) ClientIP(r *http.Request) string {
+	peer := strings.TrimSpace(r.Header.Get("Fly-Client-IP"))
+	if peer == "" {
+		host, _, err := net.SplitHostPort(r.RemoteAddr)
+		if err != nil {
+			host = r.RemoteAddr
+		}
+		peer = host
 	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
+	if res != nil && res.Cloudflare != nil && res.Cloudflare.Contains(peer) {
+		if cf := strings.TrimSpace(r.Header.Get("CF-Connecting-IP")); cf != "" {
+			return cf
+		}
 	}
-	return host
+	return peer
 }
 
 // RateLimitMiddleware limits bursts: 5 per IP per minute, 30 global per minute.
-func RateLimitMiddleware(next http.Handler) http.Handler {
+func RateLimitMiddleware(ips *IPResolver, next http.Handler) http.Handler {
 	rl := NewRateLimiter(5, 30, time.Minute)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !rl.Allow(clientIP(r)) {
+		if !rl.Allow(ips.ClientIP(r)) {
 			httpError(w, "too many attempts, try again later", http.StatusTooManyRequests)
 			return
 		}

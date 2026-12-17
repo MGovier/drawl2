@@ -15,6 +15,7 @@ type Handlers struct {
 	Hub       *hub.Hub
 	Registry  *ws.ClientRegistry
 	AI        game.AIHandler
+	IP        *IPResolver    // nil = use the connecting peer's IP
 	Geo       *geo.Allowlist // nil = no location restriction
 	GameLimit *RateLimiter   // nil = no limit on game creation
 }
@@ -30,7 +31,7 @@ type createGameResponse struct {
 }
 
 func (h *Handlers) CreateGame(w http.ResponseWriter, r *http.Request) {
-	ip := clientIP(r)
+	ip := h.IP.ClientIP(r)
 	if h.Geo != nil && !h.Geo.Allowed(ip) {
 		log.Printf("[api] create rejected: ip=%s outside allowed region", ip)
 		httpError(w, "sorry, new games can only be created from the UK", http.StatusForbidden)

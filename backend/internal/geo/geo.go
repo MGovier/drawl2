@@ -67,6 +67,20 @@ func (a *Allowlist) Allowed(ip string) bool {
 	if addr.IsLoopback() || addr.IsPrivate() {
 		return true
 	}
+	return a.contains(addr)
+}
+
+// Contains reports whether ip falls inside a loaded prefix, with no
+// exceptions for loopback or private addresses.
+func (a *Allowlist) Contains(ip string) bool {
+	addr, err := netip.ParseAddr(strings.TrimSpace(ip))
+	if err != nil {
+		return false
+	}
+	return a.contains(addr.Unmap())
+}
+
+func (a *Allowlist) contains(addr netip.Addr) bool {
 	for _, p := range a.prefixes {
 		if p.Contains(addr) {
 			return true

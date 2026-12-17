@@ -93,16 +93,38 @@ func TestRateLimiter_WindowExpires(t *testing.T) {
 	}
 }
 
-func TestClientIP_IgnoresForwardedFor(t *testing.T) {
-	req := httptest.NewRequest("POST", "/", nil)
-	req.RemoteAddr = "203.0.113.5:1234"
-	req.Header.Set("X-Forwarded-For", "81.0.1.2")
-	if got := clientIP(req); got != "203.0.113.5" {
-		t.Errorf("clientIP = %q, want 203.0.113.5", got)
+func TestClientIP(t *testing.T) {
+	f := filepath.Join(t.TempDir(), "cf")
+	os.WriteFile(f, []byte("173.245.48.0/20\n"), 0o644)
+	cf, err := geo.LoadFiles(f)
+	if err != nil {
+		t.Fatal(err)
 	}
-	req.Header.Set("Fly-Client-IP", "198.51.100.7")
-	if got := clientIP(req); got != "198.51.100.7" {
-		t.Errorf("clientIP = %q, want 198.51.100.7", got)
+	res := &IPResolver{Cloudflare: cf}
+
+	cases := []struct {
+		name, remote, fly, cfIP, xff, want string
+		resolver                           *IPResolver
+	}{
+		{name: "remote addr", remote: "203.0.113.5:1", want: "203.0.113.5", resolver: res},
+		{name: "xff ignored", remote: "203.0.113.5:1", xff: "81.0.1.2", want: "203.0.113.5", resolver: res},
+		{name: "fly header", remote: "10.0.0.1:1", fly: "198.51.100.7", want: "198.51.100.7", resolver: res},
+		{name: "via cloudflare", remote: "10.0.0.1:1", fly: "173.245.48.9", cfIP: "81.0.1.2", want: "81.0.1.2", resolver: res},
+		{name: "spoofed cf header", remote: "10.0.0.1:1", fly: "198.51.100.7", cfIP: "81.0.1.2", want: "198.51.100.7", resolver: res},
+		{name: "spoofed cf header locally", remote: "127.0.0.1:1", cfIP: "81.0.1.2", want: "127.0.0.1", resolver: res},
+		{name: "nil resolver", remote: "10.0.0.1:1", fly: "173.245.48.9", cfIP: "81.0.1.2", want: "173.245.48.9", resolver: nil},
+	}
+	for _, c := range cases {
+		req := httptest.NewRequest("POST", "/", nil)
+		req.RemoteAddr = c.remote
+		for k, v := range map[string]string{"Fly-Client-IP": c.fly, "CF-Connecting-IP": c.cfIP, "X-Forwarded-For": c.xff} {
+			if v != "" {
+				req.Header.Set(k, v)
+			}
+		}
+		if got := c.resolver.ClientIP(req); got != c.want {
+			t.Errorf("%s: ClientIP = %q, want %q", c.name, got, c.want)
+		}
 	}
 }
 

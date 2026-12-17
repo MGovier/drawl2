@@ -41,6 +41,17 @@ func main() {
 		log.Printf("No GEO_ALLOWLIST_FILES set — game creation allowed from anywhere")
 	}
 
+	// Cloudflare proxy ranges: requests from these may set CF-Connecting-IP.
+	ipResolver := &api.IPResolver{}
+	if files := os.Getenv("CLOUDFLARE_IP_FILES"); files != "" {
+		cf, err := geo.LoadFiles(strings.Split(files, ",")...)
+		if err != nil {
+			log.Fatalf("loading CLOUDFLARE_IP_FILES: %v", err)
+		}
+		ipResolver.Cloudflare = cf
+		log.Printf("Trusting CF-Connecting-IP from %d Cloudflare ranges", cf.Len())
+	}
+
 	perIP := envInt("DAILY_GAME_LIMIT", 5)
 	global := envInt("GLOBAL_DAILY_GAME_LIMIT", 0)
 	gameLimit := api.NewRateLimiter(perIP, global, 24*time.Hour)
@@ -49,7 +60,7 @@ func main() {
 	h := hub.New()
 	registry := ws.NewClientRegistry()
 	wsHandler := ws.NewHandler(h, registry)
-	handlers := &api.Handlers{Hub: h, Registry: registry, AI: aiHandler, Geo: allowlist, GameLimit: gameLimit}
+	handlers := &api.Handlers{Hub: h, Registry: registry, AI: aiHandler, IP: ipResolver, Geo: allowlist, GameLimit: gameLimit}
 	router := api.NewRouter(h, registry, wsHandler, handlers)
 
 	log.Printf("Starting server on :%s", port)
