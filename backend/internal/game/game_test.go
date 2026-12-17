@@ -178,3 +178,102 @@ func TestLastHumanLeavingStopsGame(t *testing.T) {
 		t.Error("game kept running after the last human left")
 	}
 }
+
+func types(msgs []OutgoingMessage) []string {
+	var out []string
+	for _, m := range msgs {
+		out = append(out, m.Type)
+	}
+	return out
+}
+
+func equal(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func TestPlayerRemovedWhenGraceExpires(t *testing.T) {
+	g, ps := newTestGame(t, nil, 2)
+	g.reconnectGrace = 20 * time.Millisecond
+	if g.AttachClient(ps[1].Token) == nil {
+		t.Fatal("attach failed")
+	}
+	g.DetachClient(ps[1].ID)
+	if g.FindPlayerByToken(ps[1].Token) == nil {
+		t.Fatal("player removed before their grace period ended")
+	}
+	time.Sleep(100 * time.Millisecond)
+	if g.FindPlayerByToken(ps[1].Token) != nil {
+		t.Error("player kept after their grace period ended")
+	}
+}
+
+func TestReconnectCancelsRemoval(t *testing.T) {
+	g, ps := newTestGame(t, nil, 2)
+	g.reconnectGrace = 20 * time.Millisecond
+	g.AttachClient(ps[1].Token)
+	g.DetachClient(ps[1].ID)
+	if g.AttachClient(ps[1].Token) == nil {
+		t.Fatal("reconnect within the grace period was refused")
+	}
+	time.Sleep(100 * time.Millisecond)
+	if g.FindPlayerByToken(ps[1].Token) == nil {
+		t.Error("player removed although they reconnected")
+	}
+}
+
+// A connection replaced by a newer one closing must not start the grace
+// period, whichever order the two arrive in.
+func TestReplacedConnectionClosingKeepsPlayer(t *testing.T) {
+	g, ps := newTestGame(t, nil, 2)
+	g.reconnectGrace = 20 * time.Millisecond
+	g.AttachClient(ps[1].Token) // old
+	g.AttachClient(ps[1].Token) // new
+	g.DetachClient(ps[1].ID)    // old closes
+	time.Sleep(100 * time.Millisecond)
+	if g.FindPlayerByToken(ps[1].Token) == nil {
+		t.Error("player removed while their new connection was open")
+	}
+}
+
+func TestInitialStateResumesPhase(t *testing.T) {
+	g, ps := newTestGame(t, nil, 2)
+	if got := types(g.InitialState(ps[1].ID)); !equal(got, []string{MsgGameState}) {
+		t.Errorf("lobby: got %v", got)
+	}
+
+	g.HandleMessage(ps[0].ID, IncomingMessage{Type: MsgStartGame})
+	if got := types(g.InitialState(ps[1].ID)); !equal(got, []string{MsgGameState, MsgTurnStart, MsgTurnTick}) {
+		t.Errorf("mid-turn: got %v", got)
+	}
+	g.mu.Lock()
+	g.submitted[ps[1].ID] = true
+	g.mu.Unlock()
+	if got := types(g.InitialState(ps[1].ID)); !equal(got, []string{MsgGameState, MsgWaiting}) {
+		t.Errorf("after submitting: got %v", got)
+	}
+
+	// Play every round out by letting each turn time out.
+	for i := 0; i < 2; i++ {
+		g.mu.Lock()
+		g.forceSubmitAll()
+		g.checkRoundComplete()
+		g.mu.Unlock()
+		time.Sleep(600 * time.Millisecond) // the gap before the next turn
+	}
+	if got := types(g.InitialState(ps[1].ID)); !equal(got, []string{MsgGameState, MsgGameOver}) {
+		t.Errorf("reveal: got %v", got)
+	}
+	g.HandleMessage(ps[0].ID, msg(t, MsgSubmitVotes, map[string]any{}))
+	g.HandleMessage(ps[1].ID, msg(t, MsgSubmitVotes, map[string]any{}))
+	if got := types(g.InitialState(ps[1].ID)); !equal(got, []string{MsgGameState, MsgGameOver, MsgWaiting, MsgScoreUpdate}) {
+		t.Errorf("after voting: got %v", got)
+	}
+}

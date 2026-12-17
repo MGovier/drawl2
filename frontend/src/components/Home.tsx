@@ -4,9 +4,10 @@ interface Props {
   onCreateGame: (name: string) => void;
   onJoinGame: (name: string, code: string) => void;
   error: string;
+  pending: 'create' | 'join' | null;
 }
 
-export function Home({ onCreateGame, onJoinGame, error }: Props) {
+export function Home({ onCreateGame, onJoinGame, error, pending }: Props) {
   const [joinCode] = useState(() => {
     const params = new URLSearchParams(window.location.search);
     // Keep only characters a game code can contain.
@@ -17,11 +18,11 @@ export function Home({ onCreateGame, onJoinGame, error }: Props) {
   const [mode, setMode] = useState<'menu' | 'create' | 'join'>(joinCode ? 'join' : 'menu');
 
   const handleCreate = () => {
-    if (name.trim()) onCreateGame(name.trim());
+    if (name.trim() && !pending) onCreateGame(name.trim());
   };
 
   const handleJoin = () => {
-    if (name.trim() && code.trim()) onJoinGame(name.trim(), code.trim());
+    if (name.trim() && code.trim() && !pending) onJoinGame(name.trim(), code.trim());
   };
 
   return (
@@ -54,10 +55,15 @@ export function Home({ onCreateGame, onJoinGame, error }: Props) {
             onKeyDown={e => e.key === 'Enter' && handleCreate()}
           />
           <div className="form-buttons">
-            <button className="btn btn-primary" onClick={handleCreate} disabled={!name.trim()}>
-              Create
+            <button
+              className="btn btn-primary"
+              onClick={handleCreate}
+              disabled={!name.trim() || !!pending}
+              aria-busy={pending === 'create'}
+            >
+              {pending === 'create' ? <><span className="btn-spinner" aria-hidden="true" />Creating…</> : 'Create'}
             </button>
-            <button className="btn btn-ghost" onClick={() => setMode('menu')}>
+            <button className="btn btn-ghost" onClick={() => setMode('menu')} disabled={!!pending}>
               Back
             </button>
           </div>
@@ -86,11 +92,12 @@ export function Home({ onCreateGame, onJoinGame, error }: Props) {
             <button
               className="btn btn-primary"
               onClick={handleJoin}
-              disabled={!name.trim() || !code.trim()}
+              disabled={!name.trim() || !code.trim() || !!pending}
+              aria-busy={pending === 'join'}
             >
-              Join
+              {pending === 'join' ? <><span className="btn-spinner" aria-hidden="true" />Joining…</> : 'Join'}
             </button>
-            <button className="btn btn-ghost" onClick={() => setMode('menu')}>
+            <button className="btn btn-ghost" onClick={() => setMode('menu')} disabled={!!pending}>
               Back
             </button>
           </div>

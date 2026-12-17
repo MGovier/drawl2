@@ -1,5 +1,5 @@
-import { useCallback } from 'react';
-import { useWebSocket } from './hooks/useWebSocket';
+import { useCallback, useEffect, useState } from 'react';
+import { useWebSocket, CLOSE_CONNECTED_ELSEWHERE } from './hooks/useWebSocket';
 import { useGameState } from './hooks/useGameState';
 import { Home } from './components/Home';
 import { Lobby } from './components/Lobby';
@@ -15,55 +15,87 @@ import {
 export default function App() {
   const [state, dispatch] = useGameState();
 
+  // True from the moment the player submits on the home screen until the
+  // server's first game state moves them off it (or an error comes back).
+  const [pending, setPending] = useState<'create' | 'join' | null>(null);
+  const [reconnecting, setReconnecting] = useState(false);
+
+  useEffect(() => {
+    if (state.error || state.screen !== 'home') setPending(null);
+  }, [state.error, state.screen]);
+
   const { connect, send, disconnect } = useWebSocket(
-    useCallback((msg) => dispatch({ type: 'ws_message', msg }), [dispatch])
+    useCallback((msg) => dispatch({ type: 'ws_message', msg }), [dispatch]),
+    {
+      onReconnecting: () => setReconnecting(true),
+      onReconnected: () => setReconnecting(false),
+      onLost: (reason) => {
+        setReconnecting(false);
+        dispatch({
+          type: 'connection_lost',
+          message: reason === CLOSE_CONNECTED_ELSEWHERE
+            ? 'You opened this game in another tab or window'
+            : 'Lost connection to the game',
+        });
+      },
+    },
   );
 
-  const handleCreateGame = async (name: string) => {
-    const res = await fetch('/api/games', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ playerName: name }),
-    });
-    if (!res.ok) {
-      const err = await res.json();
-      dispatch({ type: 'ws_message', msg: { type: 'error', data: { message: err.error } } });
-      return;
+  const enterGame = async (kind: 'create' | 'join', url: string, body: object) => {
+    setPending(kind);
+    dispatch({ type: 'clear_error' });
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Something went wrong, please try again');
+      return data;
+    } catch (e) {
+      const message = e instanceof TypeError ? 'Could not reach the server' : (e as Error).message;
+      dispatch({ type: 'ws_message', msg: { type: 'error', data: { message } } });
+      return null;
     }
-    const data = await res.json();
+  };
+
+  const handleCreateGame = async (name: string) => {
+    const data = await enterGame('create', '/api/games', { playerName: name });
+    if (!data) return;
     dispatch({ type: 'set_connection', code: data.code, playerId: data.playerId });
     connect(data.token, data.code);
   };
 
   const handleJoinGame = async (name: string, code: string) => {
-    const res = await fetch('/api/games/join', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ playerName: name, code }),
-    });
-    if (!res.ok) {
-      const err = await res.json();
-      dispatch({ type: 'ws_message', msg: { type: 'error', data: { message: err.error } } });
-      return;
-    }
-    const data = await res.json();
+    const data = await enterGame('join', '/api/games/join', { playerName: name, code });
+    if (!data) return;
     dispatch({ type: 'set_connection', code, playerId: data.playerId });
     connect(data.token, code);
   };
 
   const handleGoHome = () => {
     disconnect();
+    setReconnecting(false);
     window.history.replaceState({}, '', '/');
     dispatch({ type: 'set_screen', screen: 'home' });
   };
 
   return (
     <div className="app">
+      {reconnecting && state.screen !== 'home' && (
+        <div className="connection-banner" role="status">
+          <span className="btn-spinner" aria-hidden="true" />
+          Connection lost. Reconnecting…
+        </div>
+      )}
+
       {state.screen === 'home' && (
         <Home
           onCreateGame={handleCreateGame}
           onJoinGame={handleJoinGame}
           error={state.error}
+          pending={pending}
         />
       )}
 

@@ -2,7 +2,9 @@ package api
 
 import (
 	"context"
+	"drawl/internal/ws"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -81,11 +83,43 @@ func TestWebSocket_InvalidSessionLooksTheSame(t *testing.T) {
 		{"wrong", "ZZZZZ"},
 		{"", g.Code},
 	} {
-		_, resp, err := dialWS(srv.URL, tt.token, tt.code, "")
-		if err == nil || resp == nil || resp.StatusCode != http.StatusForbidden {
-			t.Errorf("token=%q code=%q: want 403, got %v", tt.token, tt.code, resp)
+		conn, _, err := dialWS(srv.URL, tt.token, tt.code, "")
+		if err != nil {
+			t.Fatalf("token=%q code=%q: dial: %v", tt.token, tt.code, err)
 		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		_, _, err = conn.Read(ctx)
+		cancel()
+		var ce websocket.CloseError
+		if !errors.As(err, &ce) || ce.Code != websocket.StatusPolicyViolation || ce.Reason != ws.InvalidSession {
+			t.Errorf("token=%q code=%q: want policy-violation close %q, got %v", tt.token, tt.code, ws.InvalidSession, err)
+		}
+		conn.CloseNow()
 	}
+}
+
+// A player whose connection drops can reconnect with the same token and
+// carry on in the game.
+func TestWebSocket_Reconnect(t *testing.T) {
+	srv, h := newTestServer(t, nil)
+	g := createGame(t, srv.URL)
+	first, _, err := dialWS(srv.URL, g.Token, g.Code, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	readUntil(t, first, "game_state")
+	first.CloseNow()
+	time.Sleep(100 * time.Millisecond)
+
+	if game := h.Hub.GetGame(g.Code); game == nil || game.FindPlayerByToken(g.Token) == nil {
+		t.Fatal("player was removed as soon as their connection dropped")
+	}
+	second, _, err := dialWS(srv.URL, g.Token, g.Code, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer second.CloseNow()
+	readUntil(t, second, "game_state")
 }
 
 func TestWebSocket_RateLimited(t *testing.T) {

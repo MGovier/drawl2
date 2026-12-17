@@ -15,6 +15,11 @@ import (
 // MaxPlayers caps the players (human and AI) in one game.
 const MaxPlayers = 8
 
+// ReconnectGrace is how long a player whose connection drops keeps their
+// place in the game. Reconnecting with their token within it resumes where
+// they left off; after it they are removed as if they had left.
+const ReconnectGrace = 30 * time.Second
+
 var (
 	ErrGameStarted = errors.New("game already started")
 	ErrGameFull    = errors.New("game is full")
@@ -91,6 +96,21 @@ type Game struct {
 	// conns counts open connections; idleSince is when it last became 0.
 	conns     int
 	idleSince time.Time
+
+	// playerConns counts each player's open connections (a new one can open
+	// before the one it replaces has closed). graceTimers holds, for each
+	// player with none, the timer that removes them once reconnectGrace
+	// passes.
+	playerConns    map[string]int
+	graceTimers    map[string]*time.Timer
+	reconnectGrace time.Duration
+
+	// turnDeadline is when the current turn's timer fires, so a player who
+	// reconnects mid-turn can be told how long is left.
+	turnDeadline time.Time
+	// votingResult is the score_update sent once everyone has voted, kept so
+	// it can be sent again to a player who reconnects. nil until then.
+	votingResult map[string]interface{}
 }
 
 func NewGame(code string, host *Player, send SendFunc, broadcast BroadcastFunc, ai AIHandler) *Game {
@@ -101,6 +121,10 @@ func NewGame(code string, host *Player, send SendFunc, broadcast BroadcastFunc, 
 		ai:        ai,
 		submitted: make(map[string]bool),
 		idleSince: time.Now(),
+
+		playerConns:    make(map[string]int),
+		graceTimers:    make(map[string]*time.Timer),
+		reconnectGrace: ReconnectGrace,
 	}
 }
 
@@ -179,16 +203,18 @@ func (g *Game) FindPlayerByToken(token string) *Player {
 	return g.State.FindPlayerByToken(token)
 }
 
-// InitialState is the game_state message sent to a player when they connect.
-// It is built under the lock so it can't race with game updates.
-func (g *Game) InitialState(playerID string) OutgoingMessage {
+// InitialState is what a player is sent when they connect: the game_state
+// message, then whatever they need to pick up the current phase where they
+// left off if they are reconnecting. It is built under the lock so it can't
+// race with game updates.
+func (g *Game) InitialState(playerID string) []OutgoingMessage {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	players := make([]Player, len(g.State.Players))
 	for i, p := range g.State.Players {
 		players[i] = *p
 	}
-	return OutgoingMessage{Type: MsgGameState, Data: map[string]interface{}{
+	msgs := []OutgoingMessage{{Type: MsgGameState, Data: map[string]interface{}{
 		"code":        g.State.Code,
 		"phase":       g.State.Phase,
 		"players":     players,
@@ -196,24 +222,100 @@ func (g *Game) InitialState(playerID string) OutgoingMessage {
 		"totalRounds": g.State.TotalRounds,
 		"hostId":      g.State.HostID,
 		"playerId":    playerID,
-	}}
+		"scores":      g.State.Scores,
+	}}}
+	waiting := OutgoingMessage{Type: MsgWaiting, Data: nil}
+
+	switch g.State.Phase {
+	case PhasePlaying:
+		if g.submitted[playerID] {
+			msgs = append(msgs, waiting)
+			break
+		}
+		for _, info := range g.State.GetTurnInfos() {
+			if info.PlayerID != playerID {
+				continue
+			}
+			remaining := int(time.Until(g.turnDeadline).Round(time.Second) / time.Second)
+			msgs = append(msgs,
+				OutgoingMessage{Type: MsgTurnStart, Data: map[string]interface{}{
+					"round":       g.State.Round,
+					"totalRounds": g.State.TotalRounds,
+					"turnType":    info.TurnType,
+					"prompt":      info.Prompt,
+					"timeLimit":   g.State.TurnTime,
+				}},
+				OutgoingMessage{Type: MsgTurnTick, Data: map[string]int{"remaining": max(remaining, 0)}},
+			)
+		}
+	case PhaseReveal:
+		msgs = append(msgs, OutgoingMessage{Type: MsgGameOver, Data: map[string]interface{}{
+			"chains": g.State.GetChains(),
+			"scores": g.State.Scores,
+		}})
+		if g.State.VotesSubmitted[playerID] {
+			msgs = append(msgs, waiting)
+		}
+		if g.votingResult != nil {
+			msgs = append(msgs, OutgoingMessage{Type: MsgScoreUpdate, Data: g.votingResult})
+		}
+	}
+	return msgs
 }
 
-// ClientConnected and ClientDisconnected track open connections, so games
-// nobody is connected to can be cleaned up.
-func (g *Game) ClientConnected() {
+// AttachClient is called when a connection opens with token. It returns the
+// player holding the token, or nil if there is none, and ends any grace
+// period the player was in.
+func (g *Game) AttachClient(token string) *Player {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	p := g.State.FindPlayerByToken(token)
+	if p == nil {
+		return nil
+	}
 	g.conns++
+	g.playerConns[p.ID]++
+	g.cancelGrace(p.ID)
+	return p
 }
 
-func (g *Game) ClientDisconnected() {
+// DetachClient is called when a connection AttachClient accepted closes. If
+// it was the player's last one, their grace period starts.
+func (g *Game) DetachClient(playerID string) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.conns--
 	if g.conns <= 0 {
 		g.conns = 0
 		g.idleSince = time.Now()
+	}
+	g.playerConns[playerID]--
+	if g.playerConns[playerID] > 0 {
+		return
+	}
+	delete(g.playerConns, playerID)
+	if g.stopped || g.State.FindPlayer(playerID) == nil {
+		return // kicked, or the game is over
+	}
+	var t *time.Timer
+	t = time.AfterFunc(g.reconnectGrace, func() {
+		defer g.recoverPanic("reconnect grace")
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		if g.graceTimers[playerID] != t {
+			return // they reconnected in the meantime
+		}
+		delete(g.graceTimers, playerID)
+		log.Printf("[game %s] player %s did not reconnect in time", g.State.Code, playerID)
+		g.removePlayer(playerID)
+	})
+	g.graceTimers[playerID] = t
+}
+
+func (g *Game) cancelGrace(playerID string) {
+	if t := g.graceTimers[playerID]; t != nil {
+		t.Stop()
+		delete(g.graceTimers, playerID)
 	}
 }
 
@@ -240,12 +342,20 @@ func (g *Game) stopLocked() {
 	g.stopped = true
 	g.turnSeq++
 	g.stopTimer()
+	for id := range g.graceTimers {
+		g.cancelGrace(id)
+	}
 }
 
+// HandleDisconnect removes a player who has left the game for good.
 func (g *Game) HandleDisconnect(playerID string) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	g.removePlayer(playerID)
+}
 
+func (g *Game) removePlayer(playerID string) {
+	g.cancelGrace(playerID)
 	p := g.State.FindPlayer(playerID)
 	if p == nil {
 		return
@@ -387,6 +497,7 @@ func (g *Game) stopTimer() {
 func (g *Game) startTimer() {
 	g.stopTimer()
 
+	g.turnDeadline = time.Now().Add(time.Duration(g.State.TurnTime) * time.Second)
 	g.timer = time.AfterFunc(time.Duration(g.State.TurnTime)*time.Second, func() {
 		defer g.recoverPanic("turn timer")
 		g.mu.Lock()
@@ -601,6 +712,7 @@ func (g *Game) checkRoundComplete() {
 		// Game over — enter reveal phase, prepare for voting
 		g.State.Votes = make(map[string]*PlayerVote)
 		g.State.VotesSubmitted = make(map[string]bool)
+		g.votingResult = nil
 
 		// AI players auto-submit empty votes
 		for _, p := range g.State.Players {
@@ -669,11 +781,12 @@ func (g *Game) checkAllVotesIn() {
 		}
 	}
 
-	g.broadcast(OutgoingMessage{Type: MsgScoreUpdate, Data: map[string]interface{}{
+	g.votingResult = map[string]interface{}{
 		"scores":     g.State.Scores,
 		"favDrawing": bestKey,
 		"votingDone": true,
-	}})
+	}
+	g.broadcast(OutgoingMessage{Type: MsgScoreUpdate, Data: g.votingResult})
 }
 
 type kickData struct {
@@ -698,6 +811,7 @@ func (g *Game) handleKickPlayer(playerID string, data json.RawMessage) {
 		return // can't kick yourself, or someone who isn't here
 	}
 	g.State.RemovePlayer(d.PlayerID)
+	g.cancelGrace(d.PlayerID)
 	if g.onRemove != nil {
 		g.onRemove(d.PlayerID)
 	}
@@ -780,6 +894,7 @@ func (g *Game) handlePlayAgain(playerID string) {
 	g.turnSeq++
 	g.State.ResetForNewGame()
 	g.submitted = make(map[string]bool)
+	g.votingResult = nil
 	g.broadcast(OutgoingMessage{Type: MsgReturnToLobby, Data: map[string]interface{}{
 		"players": g.State.Players,
 		"scores":  g.State.Scores,

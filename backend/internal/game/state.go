@@ -45,19 +45,19 @@ type GameState struct {
 	HostID      string    `json:"hostId"`
 	TurnTime    int       `json:"turnTime"` // seconds per turn
 
-	Scores         map[string]int         `json:"scores"`  // playerID → total points
-	Votes          map[string]*PlayerVote `json:"-"`        // playerID → their votes at reveal
-	VotesSubmitted map[string]bool        `json:"-"`        // tracks who has voted
+	Scores         map[string]int         `json:"scores"` // playerID → total points
+	Votes          map[string]*PlayerVote `json:"-"`      // playerID → their votes at reveal
+	VotesSubmitted map[string]bool        `json:"-"`      // tracks who has voted
 }
 
 func NewGameState(code string, host *Player) *GameState {
 	host.Index = 0
 	return &GameState{
-		Code:            code,
-		Phase:           PhaseLobby,
-		Players:         []*Player{host},
-		HostID:          host.ID,
-		TurnTime:        60,
+		Code:           code,
+		Phase:          PhaseLobby,
+		Players:        []*Player{host},
+		HostID:         host.ID,
+		TurnTime:       60,
 		Scores:         make(map[string]int),
 		Votes:          make(map[string]*PlayerVote),
 		VotesSubmitted: make(map[string]bool),
@@ -121,7 +121,7 @@ func (gs *GameState) PlayerCount() int {
 // GetAssignment returns (chainIndex, turnType) for a given player in the current round.
 func (gs *GameState) GetAssignment(playerIdx int) (int, TurnType) {
 	n := len(gs.Players)
-	chainIdx := ((playerIdx - gs.Round) % n + n) % n
+	chainIdx := ((playerIdx-gs.Round)%n + n) % n
 	turnType := TurnDraw
 	if gs.Round%2 == 1 {
 		turnType = TurnGuess
