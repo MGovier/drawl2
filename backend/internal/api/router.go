@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -25,6 +26,7 @@ func NewRouter(h *hub.Hub, registry *ws.ClientRegistry, wsHandler *ws.Handler, h
 	if _, err := os.Stat(staticDir); err == nil {
 		fs := http.FileServer(http.Dir(staticDir))
 		mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+			setStaticCacheHeaders(w, r.URL.Path)
 			// Try the exact file first; fall back to index.html for SPA routing
 			path := filepath.Join(staticDir, r.URL.Path)
 			if _, err := os.Stat(path); os.IsNotExist(err) {
@@ -36,4 +38,16 @@ func NewRouter(h *hub.Hub, registry *ws.ClientRegistry, wsHandler *ws.Handler, h
 	}
 
 	return SecurityHeadersMiddleware(mux)
+}
+
+// setStaticCacheHeaders lets browsers keep Vite's content-hashed assets
+// forever, but makes them revalidate everything else (index.html above all),
+// so a deploy reaches players on their next page load instead of whenever
+// the browser's heuristic cache happens to expire.
+func setStaticCacheHeaders(w http.ResponseWriter, urlPath string) {
+	if strings.HasPrefix(urlPath, "/assets/") {
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		return
+	}
+	w.Header().Set("Cache-Control", "no-cache")
 }
