@@ -9,7 +9,8 @@ interface Props {
 export function Home({ onCreateGame, onJoinGame, error }: Props) {
   const [joinCode] = useState(() => {
     const params = new URLSearchParams(window.location.search);
-    return (params.get('join') || '').toUpperCase();
+    // Keep only characters a game code can contain.
+    return (params.get('join') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
   });
   const [name, setName] = useState('');
   const [code, setCode] = useState(joinCode);

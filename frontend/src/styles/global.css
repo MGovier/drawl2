@@ -208,6 +208,12 @@ input[type="text"]:focus {
   color: var(--text-dim);
 }
 
+.share-link {
+  width: 100%;
+  max-width: 400px;
+  text-align: center;
+}
+
 .player-list {
   width: 100%;
   max-width: 400px;

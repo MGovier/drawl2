@@ -14,15 +14,21 @@ interface Props {
 
 export function Lobby({ code, players, hostId, playerId, onStart, onAddAI, onKick }: Props) {
   const isHost = playerId === hostId;
-  const [copied, setCopied] = useState(false);
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
 
-  const shareLink = `${window.location.origin}?join=${code}`;
+  const shareLink = `${window.location.origin}/?join=${encodeURIComponent(code)}`;
 
-  const handleCopyLink = () => {
-    navigator.clipboard.writeText(shareLink).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    });
+  const handleCopyLink = async () => {
+    try {
+      // navigator.clipboard is undefined outside secure contexts (plain http).
+      if (!navigator.clipboard) throw new Error('clipboard unavailable');
+      await navigator.clipboard.writeText(shareLink);
+      setCopyState('copied');
+      setTimeout(() => setCopyState('idle'), 2000);
+    } catch {
+      // Show the link so it can be copied by hand.
+      setCopyState('failed');
+    }
   };
 
   return (
@@ -33,8 +39,19 @@ export function Lobby({ code, players, hostId, playerId, onStart, onAddAI, onKic
         <span className="code-value">{code}</span>
       </div>
       <button className="btn btn-secondary btn-share" onClick={handleCopyLink}>
-        {copied ? 'Copied!' : 'Copy invite link'}
+        {copyState === 'copied' ? 'Copied!' : 'Copy invite link'}
       </button>
+      {copyState === 'failed' && (
+        <input
+          className="share-link"
+          type="text"
+          value={shareLink}
+          readOnly
+          autoFocus
+          onFocus={e => e.target.select()}
+          aria-label="Invite link"
+        />
+      )}
       <p className="player-count">{players.length} / 8 players</p>
 
       <PlayerList
