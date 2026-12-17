@@ -56,6 +56,12 @@ Open `http://localhost:5173`.
 |---|---|
 | `PORT` | Backend port (default `8080`) |
 | `OPENAI_API_KEY` | Enables AI bot players. Without it, bots submit placeholders. |
+| `GEO_ALLOWLIST_FILES` | Comma-separated CIDR list files; only IPs in these ranges (plus loopback/private) may create games. Unset = anywhere. The Docker image sets this to UK ranges from ipdeny.com. |
+| `DAILY_GAME_LIMIT` | Games each IP may create per rolling 24h (default `5`, `0` = unlimited). |
+| `GLOBAL_DAILY_GAME_LIMIT` | Games all IPs together may create per rolling 24h (default `0` = unlimited). |
+| `CLOUDFLARE_IP_FILES` | Comma-separated Cloudflare CIDR list files. Requests from these ranges have their client IP read from `CF-Connecting-IP`. The Docker image sets this from cloudflare.com/ips. |
+
+The connecting IP is taken from Fly.io's `Fly-Client-IP` header (or the connection address). If that is a Cloudflare proxy, the real client IP comes from `CF-Connecting-IP`; the header is ignored from any other source, so it can't be spoofed by calling the Fly app directly. Limits are held in memory, so they reset when the machine restarts.
 
 Copy `.env.example` or create `.env` in the project root.
 

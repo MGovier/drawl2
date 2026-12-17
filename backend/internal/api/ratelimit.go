@@ -1,46 +1,59 @@
 package api
 
 import (
+	"drawl/internal/geo"
 	"net"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 )
 
-type rateLimiter struct {
-	mu       sync.Mutex
-	perIP    map[string][]time.Time
-	global   []time.Time
-	ipLimit  int
+// RateLimiter is a sliding-window limiter keyed by client IP, with an
+// optional global cap across all clients. A limit of 0 disables that check.
+type RateLimiter struct {
+	mu          sync.Mutex
+	perIP       map[string][]time.Time
+	global      []time.Time
+	ipLimit     int
 	globalLimit int
-	window   time.Duration
+	window      time.Duration
+	now         func() time.Time
 }
 
-func newRateLimiter(ipLimit, globalLimit int, window time.Duration) *rateLimiter {
-	return &rateLimiter{
+func NewRateLimiter(ipLimit, globalLimit int, window time.Duration) *RateLimiter {
+	return &RateLimiter{
 		perIP:       make(map[string][]time.Time),
 		ipLimit:     ipLimit,
 		globalLimit: globalLimit,
 		window:      window,
+		now:         time.Now,
 	}
 }
 
-func (rl *rateLimiter) allow(ip string) bool {
+// Allow records an event for ip and reports whether it is within the limits.
+// Rejected attempts are not recorded.
+func (rl *RateLimiter) Allow(ip string) bool {
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
 
-	now := time.Now()
+	now := rl.now()
 	cutoff := now.Add(-rl.window)
 
-	// Prune and check global
+	// Prune everything so the map can't grow without bound.
 	rl.global = pruneOld(rl.global, cutoff)
-	if len(rl.global) >= rl.globalLimit {
-		return false
+	for k, v := range rl.perIP {
+		if v = pruneOld(v, cutoff); len(v) == 0 {
+			delete(rl.perIP, k)
+		} else {
+			rl.perIP[k] = v
+		}
 	}
 
-	// Prune and check per-IP
-	rl.perIP[ip] = pruneOld(rl.perIP[ip], cutoff)
-	if len(rl.perIP[ip]) >= rl.ipLimit {
+	if rl.globalLimit > 0 && len(rl.global) >= rl.globalLimit {
+		return false
+	}
+	if rl.ipLimit > 0 && len(rl.perIP[ip]) >= rl.ipLimit {
 		return false
 	}
 
@@ -59,19 +72,40 @@ func pruneOld(times []time.Time, cutoff time.Time) []time.Time {
 	return kept
 }
 
-func clientIP(r *http.Request) string {
-	if fwd := r.Header.Get("X-Forwarded-For"); fwd != "" {
-		return fwd
-	}
-	host, _, _ := net.SplitHostPort(r.RemoteAddr)
-	return host
+// IPResolver works out the real client IP for a request.
+//
+// The connecting peer is taken from Fly-Client-IP (set by Fly.io's edge,
+// which overwrites any client-supplied value) or the TCP remote address.
+// If that peer is a Cloudflare proxy, the client is taken from
+// CF-Connecting-IP instead. That header is only trusted from Cloudflare
+// addresses, so it can't be spoofed by hitting the Fly app directly.
+// X-Forwarded-For is never used because clients can prepend to it.
+type IPResolver struct {
+	Cloudflare *geo.Allowlist // nil = don't trust CF-Connecting-IP
 }
 
-// RateLimitMiddleware limits requests: 5 per IP per minute, 30 global per minute.
-func RateLimitMiddleware(next http.Handler) http.Handler {
-	rl := newRateLimiter(5, 30, time.Minute)
+func (res *IPResolver) ClientIP(r *http.Request) string {
+	peer := strings.TrimSpace(r.Header.Get("Fly-Client-IP"))
+	if peer == "" {
+		host, _, err := net.SplitHostPort(r.RemoteAddr)
+		if err != nil {
+			host = r.RemoteAddr
+		}
+		peer = host
+	}
+	if res != nil && res.Cloudflare != nil && res.Cloudflare.Contains(peer) {
+		if cf := strings.TrimSpace(r.Header.Get("CF-Connecting-IP")); cf != "" {
+			return cf
+		}
+	}
+	return peer
+}
+
+// RateLimitMiddleware limits bursts: 5 per IP per minute, 30 global per minute.
+func RateLimitMiddleware(ips *IPResolver, next http.Handler) http.Handler {
+	rl := NewRateLimiter(5, 30, time.Minute)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !rl.allow(clientIP(r)) {
+		if !rl.Allow(ips.ClientIP(r)) {
 			httpError(w, "too many attempts, try again later", http.StatusTooManyRequests)
 			return
 		}

@@ -19,11 +19,11 @@ export default function App() {
     useCallback((msg) => dispatch({ type: 'ws_message', msg }), [dispatch])
   );
 
-  const handleCreateGame = async (name: string, password: string) => {
+  const handleCreateGame = async (name: string) => {
     const res = await fetch('/api/games', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ playerName: name, password }),
+      body: JSON.stringify({ playerName: name }),
     });
     if (!res.ok) {
       const err = await res.json();
