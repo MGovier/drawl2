@@ -57,14 +57,25 @@ Open `http://localhost:5173`.
 | `PORT` | Backend port (default `8080`) |
 | `OPENAI_API_KEY` | Enables AI bot players. Without it, bots submit placeholders. |
 | `AI_DAILY_LIMIT` | OpenAI calls (drawings + guesses) allowed across all games per 24h (default `1000`, `0` = unlimited). Once reached, bots fall back to placeholders until the period ends. A full game of 1 human + 7 bots makes about 56 calls. |
-| `ALLOWED_COUNTRIES` | Comma-separated country codes (e.g. `GB`) checked against Cloudflare's `CF-IPCountry` on requests that come through Cloudflare. Preferred over the IP lists because it correctly locates iCloud Private Relay / WARP users. The Docker image sets `GB`. |
-| `GEO_ALLOWLIST_FILES` | Comma-separated CIDR list files; only IPs in these ranges (plus loopback/private) may create games. Used when Cloudflare gives no country (direct requests, or `XX`). Unset = anywhere. The Docker image sets this to UK ranges from ipdeny.com. |
+| `ALLOWED_COUNTRIES` | Comma-separated country codes (e.g. `GB`) that may create games, checked against Cloudflare's `CF-IPCountry` (which also locates iCloud Private Relay / WARP users correctly). Requests with no country (not via Cloudflare, or Cloudflare reports `XX`) are refused, except from loopback/private addresses so local runs work. Needs `CLOUDFLARE_IP_FILES`. Unset = anywhere. The Docker image sets `GB`. |
 | `DAILY_GAME_LIMIT` | Games each IP may create per rolling 24h (default `5`, `0` = unlimited). |
 | `GLOBAL_DAILY_GAME_LIMIT` | Games all IPs together may create per rolling 24h (default `0` = unlimited). |
 | `WS_ALLOWED_ORIGINS` | Comma-separated extra origins (host patterns, e.g. `app.example.com`) allowed to open WebSockets. Same-origin connections are always allowed (including via the Vite dev proxy, which keeps the browser's Host); any other origin is rejected. Only needed if the frontend is served from a different origin. |
 | `CLOUDFLARE_IP_FILES` | Comma-separated Cloudflare CIDR list files. Requests from these ranges have their client IP read from `CF-Connecting-IP`. The Docker image sets this from cloudflare.com/ips. |
+| `CLOUDFLARE_ORIGIN_SECRET` | Shared secret (at least 32 characters) that our Cloudflare zone adds to every request in an `X-Origin-Auth` header. When set, any request that isn't from a Cloudflare address with this header gets a 403, so the app can't be reached directly at `drawl2.fly.dev`. Needs `CLOUDFLARE_IP_FILES`. Unset = direct requests allowed. See [Cloudflare setup](#cloudflare-setup). |
 
 The connecting IP is taken from Fly.io's `Fly-Client-IP` header (or the connection address). If that is a Cloudflare proxy, the real client IP comes from `CF-Connecting-IP`; the header is ignored from any other source, so it can't be spoofed by calling the Fly app directly. Rate limits group IPv6 addresses by their /64, since one connection usually owns a whole /64. Limits are held in memory, so they reset when the machine restarts.
+
+### Cloudflare setup
+
+Production traffic must come through Cloudflare. The Cloudflare IP ranges alone don't prove that, since anyone can point their own Cloudflare zone at the Fly hostname, so our zone also adds a secret header:
+
+1. Make sure the game's domain is proxied through Cloudflare (orange cloud), with SSL/TLS mode **Full (strict)**, and that the game works through it.
+2. Generate a secret: `openssl rand -hex 32`.
+3. In the Cloudflare dashboard, go to **Rules → Transform Rules → Modify Request Header** and create a rule for **All incoming requests** that **sets** the static header `X-Origin-Auth` to the secret.
+4. Then set it on Fly, which redeploys the app: `fly secrets set CLOUDFLARE_ORIGIN_SECRET=<secret>`.
+
+Do step 3 before step 4, or players are locked out until the rule exists. To rotate the secret, repeat steps 2–4; requests are refused between the two changes, so do them back to back.
 
 Games nobody is connected to are removed after 10 minutes, and at most 2,000 games are held at once.
 

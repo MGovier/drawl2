@@ -1,5 +1,5 @@
-// Package geo restricts requests to IP ranges loaded from CIDR list files
-// (one prefix per line, e.g. the ipdeny.com country zone files).
+// Package geo matches IP addresses against ranges loaded from CIDR list files
+// (one prefix per line, e.g. Cloudflare's published proxy ranges).
 package geo
 
 import (
@@ -56,22 +56,7 @@ func (a *Allowlist) loadFile(path string) error {
 // Len returns the number of loaded prefixes.
 func (a *Allowlist) Len() int { return len(a.prefixes) }
 
-// Allowed reports whether ip falls inside a loaded prefix. Loopback and
-// private addresses are always allowed so local development keeps working.
-func (a *Allowlist) Allowed(ip string) bool {
-	addr, err := netip.ParseAddr(strings.TrimSpace(ip))
-	if err != nil {
-		return false
-	}
-	addr = addr.Unmap()
-	if addr.IsLoopback() || addr.IsPrivate() {
-		return true
-	}
-	return a.contains(addr)
-}
-
-// Contains reports whether ip falls inside a loaded prefix, with no
-// exceptions for loopback or private addresses.
+// Contains reports whether ip falls inside a loaded prefix.
 func (a *Allowlist) Contains(ip string) bool {
 	addr, err := netip.ParseAddr(strings.TrimSpace(ip))
 	if err != nil {

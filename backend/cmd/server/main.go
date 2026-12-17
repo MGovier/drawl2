@@ -14,6 +14,10 @@ import (
 	"time"
 )
 
+// minOriginSecretLen rules out secrets short enough to guess
+// (`openssl rand -hex 32` gives 64 characters).
+const minOriginSecretLen = 32
+
 func main() {
 	port := os.Getenv("PORT")
 	if port == "" {
@@ -27,19 +31,6 @@ func main() {
 		log.Printf("OpenAI API key configured; AI call limit %d per 24h (0 = unlimited)", aiLimit)
 	} else {
 		log.Printf("No OPENAI_API_KEY set — AI players will use placeholders")
-	}
-
-	// Location restriction: comma-separated CIDR list files. Unset = no restriction.
-	var allowlist *geo.Allowlist
-	if files := os.Getenv("GEO_ALLOWLIST_FILES"); files != "" {
-		var err error
-		allowlist, err = geo.LoadFiles(strings.Split(files, ",")...)
-		if err != nil {
-			log.Fatalf("loading GEO_ALLOWLIST_FILES: %v", err)
-		}
-		log.Printf("Game creation restricted to %d allowed IP ranges", allowlist.Len())
-	} else {
-		log.Printf("No GEO_ALLOWLIST_FILES set — game creation allowed from anywhere")
 	}
 
 	// Cloudflare proxy ranges: requests from these may set CF-Connecting-IP.
@@ -60,7 +51,10 @@ func main() {
 				allowedCountries = append(allowedCountries, strings.ToUpper(c))
 			}
 		}
-		log.Printf("Game creation via Cloudflare restricted to countries %v", allowedCountries)
+		if ipResolver.Cloudflare == nil {
+			log.Fatal("ALLOWED_COUNTRIES needs CLOUDFLARE_IP_FILES to be set, as countries come from Cloudflare")
+		}
+		log.Printf("Game creation restricted to countries %v (from CF-IPCountry)", allowedCountries)
 	}
 
 	perIP := envInt("DAILY_GAME_LIMIT", 5)
@@ -82,8 +76,23 @@ func main() {
 		log.Printf("Allowing WebSocket connections from extra origins %v", wsOrigins)
 	}
 	wsHandler := ws.NewHandler(h, registry, wsOrigins)
-	handlers := &api.Handlers{Hub: h, Registry: registry, AI: aiHandler, IP: ipResolver, Geo: allowlist, AllowedCountries: allowedCountries, GameLimit: gameLimit}
+	handlers := &api.Handlers{Hub: h, Registry: registry, AI: aiHandler, IP: ipResolver, AllowedCountries: allowedCountries, GameLimit: gameLimit}
 	router := api.NewRouter(h, registry, wsHandler, handlers)
+
+	// Only accept requests proxied by our Cloudflare zone, which adds this
+	// secret header with a Transform Rule. Unset = direct requests allowed.
+	if secret := os.Getenv("CLOUDFLARE_ORIGIN_SECRET"); secret != "" {
+		if ipResolver.Cloudflare == nil {
+			log.Fatal("CLOUDFLARE_ORIGIN_SECRET needs CLOUDFLARE_IP_FILES to be set")
+		}
+		if len(secret) < minOriginSecretLen {
+			log.Fatalf("CLOUDFLARE_ORIGIN_SECRET must be at least %d characters", minOriginSecretLen)
+		}
+		router = api.RequireCloudflareMiddleware(ipResolver, secret, router)
+		log.Printf("Only accepting requests from Cloudflare with the %s header", api.OriginAuthHeader)
+	} else {
+		log.Printf("No CLOUDFLARE_ORIGIN_SECRET set — requests that bypass Cloudflare are allowed")
+	}
 
 	log.Printf("Starting server on :%s", port)
 	// No server-wide ReadTimeout/WriteTimeout: they would cut off long-lived

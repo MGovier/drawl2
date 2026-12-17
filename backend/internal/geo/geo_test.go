@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func TestAllowlist(t *testing.T) {
+func TestContains(t *testing.T) {
 	dir := t.TempDir()
 	v4 := filepath.Join(dir, "v4.zone")
 	v6 := filepath.Join(dir, "v6.zone")
@@ -28,15 +28,15 @@ func TestAllowlist(t *testing.T) {
 		"2001:630::1":       true,
 		"8.8.8.8":           false,
 		"2001:4860::8888":   false,
-		"127.0.0.1":         true,
-		"::1":               true,
-		"192.168.1.10":      true,
+		"127.0.0.1":         false,
+		"::1":               false,
+		"192.168.1.10":      false,
 		"not-an-ip":         false,
 		"":                  false,
 	}
 	for ip, want := range cases {
-		if got := a.Allowed(ip); got != want {
-			t.Errorf("Allowed(%q) = %v, want %v", ip, got, want)
+		if got := a.Contains(ip); got != want {
+			t.Errorf("Contains(%q) = %v, want %v", ip, got, want)
 		}
 	}
 }
@@ -55,20 +55,5 @@ func TestLoadFiles_Errors(t *testing.T) {
 	os.WriteFile(empty, []byte("\n"), 0o644)
 	if _, err := LoadFiles(empty); err == nil {
 		t.Error("expected error for empty list")
-	}
-}
-
-func TestContains_NoPrivateException(t *testing.T) {
-	f := filepath.Join(t.TempDir(), "cf")
-	os.WriteFile(f, []byte("173.245.48.0/20"), 0o644) // no trailing newline
-	a, err := LoadFiles(f)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !a.Contains("173.245.48.10") {
-		t.Error("expected contained")
-	}
-	if a.Contains("127.0.0.1") || a.Contains("10.0.0.1") {
-		t.Error("Contains must not special-case loopback/private")
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"drawl/internal/hub"
 	"drawl/internal/ws"
 	"io/fs"
+	"mime"
 	"net/http"
 	"os"
 	"path"
@@ -39,6 +40,25 @@ func NewRouter(h *hub.Hub, registry *ws.ClientRegistry, wsHandler *ws.Handler, h
 	}
 
 	return SecurityHeadersMiddleware(mux)
+}
+
+// staticTypes covers file types a frontend commonly ships that Go's built-in
+// MIME table lacks, so they're served correctly without the system's
+// mime.types (the distroless image has none).
+var staticTypes = map[string]string{
+	".ico":         "image/x-icon",
+	".txt":         "text/plain; charset=utf-8",
+	".webmanifest": "application/manifest+json",
+	".woff":        "font/woff",
+	".woff2":       "font/woff2",
+}
+
+func init() {
+	for ext, typ := range staticTypes {
+		if err := mime.AddExtensionType(ext, typ); err != nil {
+			panic(err)
+		}
+	}
 }
 
 // staticHandler serves the built frontend from dir. Paths that aren't a file
