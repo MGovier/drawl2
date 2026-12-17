@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useWebSocket } from './hooks/useWebSocket';
 import { useGameState } from './hooks/useGameState';
 import { Home } from './components/Home';
@@ -15,17 +15,28 @@ import {
 export default function App() {
   const [state, dispatch] = useGameState();
 
-  const { connect, send, disconnect } = useWebSocket(
-    useCallback((msg) => dispatch({ type: 'ws_message', msg }), [dispatch])
-  );
-
   // True from the moment the player submits on the home screen until the
   // server's first game state moves them off it (or an error comes back).
   const [pending, setPending] = useState<'create' | 'join' | null>(null);
+  const pendingRef = useRef(pending);
+  pendingRef.current = pending;
 
   useEffect(() => {
     if (state.error || state.screen !== 'home') setPending(null);
   }, [state.error, state.screen]);
+
+  const { connect, send, disconnect } = useWebSocket(
+    useCallback((msg) => dispatch({ type: 'ws_message', msg }), [dispatch]),
+    useCallback(() => {
+      // The connection was refused or dropped before the game loaded.
+      if (pendingRef.current) {
+        dispatch({
+          type: 'ws_message',
+          msg: { type: 'error', data: { message: 'Lost connection to the game, please try again' } },
+        });
+      }
+    }, [dispatch]),
+  );
 
   const enterGame = async (kind: 'create' | 'join', url: string, body: object) => {
     setPending(kind);

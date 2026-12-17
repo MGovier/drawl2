@@ -1,15 +1,20 @@
 import { useRef, useCallback, useEffect } from 'react';
 import { ServerMessage } from '../lib/protocol';
 
-export function useWebSocket(onMessage: (msg: ServerMessage) => void) {
+// onClose runs when the current connection closes without us asking it to:
+// the server refused or dropped it. It doesn't run after disconnect(), or for
+// a connection replaced by a newer connect().
+export function useWebSocket(onMessage: (msg: ServerMessage) => void, onClose?: () => void) {
   const wsRef = useRef<WebSocket | null>(null);
   const onMessageRef = useRef(onMessage);
   onMessageRef.current = onMessage;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   const connect = useCallback((token: string, gameCode: string) => {
-    if (wsRef.current) {
-      wsRef.current.close();
-    }
+    const old = wsRef.current;
+    wsRef.current = null;
+    old?.close();
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const host = window.location.host;
     const params = new URLSearchParams({ token, game: gameCode });
@@ -21,7 +26,9 @@ export function useWebSocket(onMessage: (msg: ServerMessage) => void) {
     };
 
     ws.onclose = () => {
+      if (wsRef.current !== ws) return;
       wsRef.current = null;
+      onCloseRef.current?.();
     };
 
     wsRef.current = ws;
@@ -34,15 +41,12 @@ export function useWebSocket(onMessage: (msg: ServerMessage) => void) {
   }, []);
 
   const disconnect = useCallback(() => {
-    wsRef.current?.close();
+    const ws = wsRef.current;
     wsRef.current = null;
+    ws?.close();
   }, []);
 
-  useEffect(() => {
-    return () => {
-      wsRef.current?.close();
-    };
-  }, []);
+  useEffect(() => disconnect, [disconnect]);
 
   return { connect, send, disconnect };
 }
