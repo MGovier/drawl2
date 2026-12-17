@@ -56,7 +56,8 @@ type Action =
   | { type: 'ws_message'; msg: ServerMessage }
   | { type: 'set_screen'; screen: Screen }
   | { type: 'set_connection'; code: string; playerId: string }
-  | { type: 'clear_error' };
+  | { type: 'clear_error' }
+  | { type: 'connection_lost'; message: string };
 
 function reducer(state: GameState, action: Action): GameState {
   switch (action.type) {
@@ -66,6 +67,11 @@ function reducer(state: GameState, action: Action): GameState {
       return { ...state, code: action.code, playerId: action.playerId };
     case 'clear_error':
       return { ...state, error: '' };
+    case 'connection_lost':
+      // On the home screen, only report it if nothing else has: a kicked
+      // player has already been told why.
+      if (state.screen === 'home') return state.error ? state : { ...state, error: action.message };
+      return { ...initialState, error: action.message };
     case 'ws_message':
       return handleWSMessage(state, action.msg);
     default:

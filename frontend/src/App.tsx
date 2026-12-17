@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useWebSocket } from './hooks/useWebSocket';
+import { useCallback, useEffect, useState } from 'react';
+import { useWebSocket, CLOSE_CONNECTED_ELSEWHERE } from './hooks/useWebSocket';
 import { useGameState } from './hooks/useGameState';
 import { Home } from './components/Home';
 import { Lobby } from './components/Lobby';
@@ -18,8 +18,7 @@ export default function App() {
   // True from the moment the player submits on the home screen until the
   // server's first game state moves them off it (or an error comes back).
   const [pending, setPending] = useState<'create' | 'join' | null>(null);
-  const pendingRef = useRef(pending);
-  pendingRef.current = pending;
+  const [reconnecting, setReconnecting] = useState(false);
 
   useEffect(() => {
     if (state.error || state.screen !== 'home') setPending(null);
@@ -27,15 +26,19 @@ export default function App() {
 
   const { connect, send, disconnect } = useWebSocket(
     useCallback((msg) => dispatch({ type: 'ws_message', msg }), [dispatch]),
-    useCallback(() => {
-      // The connection was refused or dropped before the game loaded.
-      if (pendingRef.current) {
+    {
+      onReconnecting: () => setReconnecting(true),
+      onReconnected: () => setReconnecting(false),
+      onLost: (reason) => {
+        setReconnecting(false);
         dispatch({
-          type: 'ws_message',
-          msg: { type: 'error', data: { message: 'Lost connection to the game, please try again' } },
+          type: 'connection_lost',
+          message: reason === CLOSE_CONNECTED_ELSEWHERE
+            ? 'You opened this game in another tab or window'
+            : 'Lost connection to the game',
         });
-      }
-    }, [dispatch]),
+      },
+    },
   );
 
   const enterGame = async (kind: 'create' | 'join', url: string, body: object) => {
@@ -73,12 +76,20 @@ export default function App() {
 
   const handleGoHome = () => {
     disconnect();
+    setReconnecting(false);
     window.history.replaceState({}, '', '/');
     dispatch({ type: 'set_screen', screen: 'home' });
   };
 
   return (
     <div className="app">
+      {reconnecting && state.screen !== 'home' && (
+        <div className="connection-banner" role="status">
+          <span className="btn-spinner" aria-hidden="true" />
+          Connection lost. Reconnecting…
+        </div>
+      )}
+
       {state.screen === 'home' && (
         <Home
           onCreateGame={handleCreateGame}

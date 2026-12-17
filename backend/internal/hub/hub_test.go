@@ -16,7 +16,7 @@ func TestCleanup_RemovesIdleGames(t *testing.T) {
 	h := &Hub{games: map[string]*game.Game{}}
 	idle, _ := create(t, h)
 	active, _ := create(t, h)
-	active.ClientConnected()
+	active.AttachClient(active.State.Players[0].Token)
 
 	h.cleanup(time.Now().Add(idleTimeout - time.Minute))
 	if h.Len() != 2 {
