@@ -2,13 +2,13 @@ package api
 
 import (
 	"drawl/internal/game"
-	"drawl/internal/geo"
 	"drawl/internal/hub"
 	"drawl/internal/ws"
 	"encoding/json"
 	"errors"
 	"log"
 	"net/http"
+	"net/netip"
 	"strings"
 )
 
@@ -16,11 +16,10 @@ type Handlers struct {
 	Hub      *hub.Hub
 	Registry *ws.ClientRegistry
 	AI       game.AIHandler
-	IP       *IPResolver    // nil = use the connecting peer's IP
-	Geo      *geo.Allowlist // fallback IP-range check; nil = none
+	IP       *IPResolver // nil = use the connecting peer's IP
 
-	// AllowedCountries are ISO codes (e.g. "GB") checked against Cloudflare's
-	// CF-IPCountry on requests proxied by Cloudflare. Empty = not used.
+	// AllowedCountries are ISO codes (e.g. "GB") that may create games,
+	// checked against Cloudflare's CF-IPCountry. Empty = anywhere.
 	AllowedCountries []string
 	GameLimit        *RateLimiter // nil = no limit on game creation
 }
@@ -92,23 +91,25 @@ func (h *Handlers) CreateGame(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// locationAllowed prefers Cloudflare's geolocation when the request came via
-// Cloudflare (it handles VPN/relay egress such as iCloud Private Relay, whose
-// addresses are registered to Cloudflare rather than the user's country), and
-// falls back to the IP-range allowlist otherwise.
+// locationAllowed checks Cloudflare's geolocation of the request, which
+// also handles VPN/relay egress such as iCloud Private Relay (addresses
+// registered to Cloudflare rather than the user's country). Requests with no
+// country (not proxied by Cloudflare, or Cloudflare doesn't know) are refused,
+// except from loopback/private addresses so local development keeps working.
 func (h *Handlers) locationAllowed(ip, country string) bool {
-	if country != "" && len(h.AllowedCountries) > 0 {
-		for _, c := range h.AllowedCountries {
-			if strings.EqualFold(c, country) {
-				return true
-			}
+	if len(h.AllowedCountries) == 0 {
+		return true
+	}
+	if country == "" {
+		addr, err := netip.ParseAddr(ip)
+		return err == nil && (addr.Unmap().IsLoopback() || addr.Unmap().IsPrivate())
+	}
+	for _, c := range h.AllowedCountries {
+		if strings.EqualFold(c, country) {
+			return true
 		}
-		return false
 	}
-	if h.Geo != nil {
-		return h.Geo.Allowed(ip)
-	}
-	return true
+	return false
 }
 
 type joinGameRequest struct {

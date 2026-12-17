@@ -26,13 +26,10 @@ FROM cgr.dev/chainguard/wolfi-base:latest@sha256:349d1adbd25aa286f696c7b98fecf82
 # Content-Type (its built-in table only covers common web types).
 RUN apk add --no-cache curl mailcap
 WORKDIR /geo
-# UK IP ranges (IPv4 + IPv6) used to restrict game creation. Fetched at build
-# time so each deploy picks up current ranges; the build fails if unavailable.
-RUN curl -fsS --proto '=https' -o gb-v4.zone https://www.ipdeny.com/ipblocks/data/aggregated/gb-aggregated.zone \
- && curl -fsS --proto '=https' -o gb-v6.zone https://www.ipdeny.com/ipv6/ipaddresses/aggregated/gb-aggregated.zone \
- && test -s gb-v4.zone && test -s gb-v6.zone
-# Cloudflare proxy ranges, so the real client IP can be read from
-# CF-Connecting-IP on requests that come through Cloudflare.
+# Cloudflare proxy ranges, so the server can tell requests that come through
+# Cloudflare and read their client IP and country from CF-Connecting-IP and
+# CF-IPCountry. Fetched at build time so each deploy picks up current ranges;
+# the build fails if unavailable.
 RUN curl -fsS --proto '=https' -o cf-v4.txt https://www.cloudflare.com/ips-v4/ \
  && curl -fsS --proto '=https' -o cf-v6.txt https://www.cloudflare.com/ips-v6/ \
  && test -s cf-v4.txt && test -s cf-v6.txt
@@ -46,7 +43,6 @@ COPY --from=data /geo ./geo
 COPY --from=backend /app/server .
 COPY --from=frontend /app/dist ./static
 ENV ALLOWED_COUNTRIES=GB \
-    GEO_ALLOWLIST_FILES=/app/geo/gb-v4.zone,/app/geo/gb-v6.zone \
     CLOUDFLARE_IP_FILES=/app/geo/cf-v4.txt,/app/geo/cf-v6.txt
 # Run as the image's unprivileged user; the app only needs to read its files.
 USER 65532:65532
