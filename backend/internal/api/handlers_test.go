@@ -47,6 +47,51 @@ func TestCreateGame_GeoRestriction(t *testing.T) {
 	}
 }
 
+func TestCreateGame_CloudflareCountry(t *testing.T) {
+	dir := t.TempDir()
+	cfFile := filepath.Join(dir, "cf")
+	os.WriteFile(cfFile, []byte("173.245.48.0/20\n"), 0o644)
+	zone := filepath.Join(dir, "gb.zone")
+	os.WriteFile(zone, []byte("81.0.0.0/16\n"), 0o644)
+	cf, _ := geo.LoadFiles(cfFile)
+	gb, _ := geo.LoadFiles(zone)
+
+	h := newTestHandlers()
+	h.IP = &IPResolver{Cloudflare: cf}
+	h.Geo = gb
+	h.AllowedCountries = []string{"GB"}
+
+	create := func(peer, client, country string) int {
+		req := httptest.NewRequest("POST", "/api/games", bytes.NewBufferString(`{"playerName":"Alice"}`))
+		req.Header.Set("Fly-Client-IP", peer)
+		req.Header.Set("CF-Connecting-IP", client)
+		if country != "" {
+			req.Header.Set("CF-IPCountry", country)
+		}
+		w := httptest.NewRecorder()
+		h.CreateGame(w, req)
+		return w.Code
+	}
+
+	cases := []struct {
+		name, peer, client, country string
+		want                        int
+	}{
+		// iCloud Private Relay: Cloudflare-registered IP, geolocated to GB.
+		{"relay in GB", "173.245.48.9", "2a09:bac3:377f:294b::41d:4c", "GB", 200},
+		{"lowercase country", "173.245.48.9", "2a09:bac3:377f::1", "gb", 200},
+		{"UK range but CF says US", "173.245.48.9", "81.0.1.2", "US", 403},
+		{"CF unknown falls back to ranges", "173.245.48.9", "81.0.1.3", "XX", 200},
+		{"CF unknown, foreign IP", "173.245.48.9", "8.8.8.8", "XX", 403},
+		{"spoofed country direct to Fly", "8.8.4.4", "81.0.1.4", "GB", 403},
+	}
+	for _, c := range cases {
+		if got := create(c.peer, c.client, c.country); got != c.want {
+			t.Errorf("%s: status = %d, want %d", c.name, got, c.want)
+		}
+	}
+}
+
 func TestCreateGame_DailyLimit(t *testing.T) {
 	h := newTestHandlers()
 	h.GameLimit = NewRateLimiter(5, 0, 24*time.Hour)

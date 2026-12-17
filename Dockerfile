@@ -29,7 +29,8 @@ RUN mkdir -p geo \
 RUN wget -q -O geo/cf-v4.txt https://www.cloudflare.com/ips-v4/ \
  && wget -q -O geo/cf-v6.txt https://www.cloudflare.com/ips-v6/ \
  && test -s geo/cf-v4.txt && test -s geo/cf-v6.txt
-ENV GEO_ALLOWLIST_FILES=/app/geo/gb-v4.zone,/app/geo/gb-v6.zone \
+ENV ALLOWED_COUNTRIES=GB \
+    GEO_ALLOWLIST_FILES=/app/geo/gb-v4.zone,/app/geo/gb-v6.zone \
     CLOUDFLARE_IP_FILES=/app/geo/cf-v4.txt,/app/geo/cf-v6.txt
 COPY --from=backend /app/server .
 COPY --from=frontend /app/dist ./static
