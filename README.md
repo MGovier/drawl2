@@ -32,8 +32,8 @@ frontend/                 React + TypeScript (Vite)
 
 ### Prerequisites
 
-- Go 1.24+
-- Node.js 20+
+- Go 1.27+
+- Node.js 22.12+ (26 LTS recommended)
 
 ### Running locally
 

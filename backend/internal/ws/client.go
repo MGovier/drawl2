@@ -5,7 +5,7 @@ import (
 	"drawl/internal/game"
 	"sync"
 
-	"nhooyr.io/websocket"
+	"github.com/coder/websocket"
 )
 
 type Client struct {

@@ -1,10 +1,9 @@
 module drawl
 
-go 1.26.0
+go 1.27.0
 
 require (
+	github.com/coder/websocket v1.8.16
 	github.com/google/uuid v1.6.0
-	nhooyr.io/websocket v1.8.17
+	golang.org/x/image v0.49.0
 )
-
-require golang.org/x/image v0.36.0
