@@ -22,7 +22,8 @@ func (h *Handler) GuessDrawing(imageDataURL string) (string, error) {
 	}
 
 	body := map[string]any{
-		"model": "gpt-6-luna",
+		"model":     "gpt-6-luna",
+		"reasoning": map[string]any{"effort": "low"},
 		"input": []map[string]any{
 			{
 				"role": "user",
