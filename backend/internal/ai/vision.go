@@ -19,6 +19,11 @@ func (h *Handler) GuessDrawing(imageDataURL string) (string, error) {
 	if err != nil {
 		return "???", fmt.Errorf("unusable drawing: %w", err)
 	}
+	release, err := h.budget.acquire()
+	if err != nil {
+		return "???", err
+	}
+	defer release()
 
 	body := map[string]any{
 		"model":     "gpt-6-luna",

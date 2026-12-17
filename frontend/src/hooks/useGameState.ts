@@ -98,6 +98,10 @@ function handleWSMessage(state: GameState, msg: ServerMessage): GameState {
         players: [...state.players.filter(p => p.id !== msg.data.player.id), msg.data.player],
       };
     case MSG_PLAYER_LEFT:
+      if (msg.data.playerId === state.playerId) {
+        // We were removed by the host; the server closes our connection.
+        return { ...initialState, error: 'You were removed from the game' };
+      }
       return {
         ...state,
         players: state.players.filter(p => p.id !== msg.data.playerId),

@@ -14,6 +14,11 @@ func (h *Handler) DrawPrompt(prompt string) (string, error) {
 	if prompt == "" || prompt == "???" {
 		return "", nil
 	}
+	release, err := h.budget.acquire()
+	if err != nil {
+		return "", err
+	}
+	defer release()
 
 	body := map[string]any{
 		"model":      "gpt-image-2.6-flare",

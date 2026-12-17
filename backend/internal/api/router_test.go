@@ -99,7 +99,6 @@ func dialWS(srvURL, token, code, origin string) (*websocket.Conn, *http.Response
 
 func TestWebSocket_OriginCheck(t *testing.T) {
 	srv, _ := newTestServer(t, []string{"localhost:5173"})
-	game := createGame(t, srv.URL)
 
 	tests := []struct {
 		name   string
@@ -112,6 +111,8 @@ func TestWebSocket_OriginCheck(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			// A fresh game each time: closing a connection removes its player.
+			game := createGame(t, srv.URL)
 			conn, resp, err := dialWS(srv.URL, game.Token, game.Code, tt.origin)
 			if tt.ok {
 				if err != nil {

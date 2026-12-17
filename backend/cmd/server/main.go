@@ -21,9 +21,10 @@ func main() {
 	}
 
 	aiKey := os.Getenv("OPENAI_API_KEY")
-	aiHandler := ai.NewHandler(aiKey)
+	aiLimit := envInt("AI_DAILY_LIMIT", 1000)
+	aiHandler := ai.NewHandler(aiKey, aiLimit)
 	if aiKey != "" {
-		log.Printf("OpenAI API key configured (%d chars)", len(aiKey))
+		log.Printf("OpenAI API key configured; AI call limit %d per 24h (0 = unlimited)", aiLimit)
 	} else {
 		log.Printf("No OPENAI_API_KEY set — AI players will use placeholders")
 	}

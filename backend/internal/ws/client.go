@@ -3,6 +3,7 @@ package ws
 import (
 	"context"
 	"drawl/internal/game"
+	"log"
 	"sync"
 	"time"
 
@@ -28,12 +29,17 @@ func NewClient(playerID, gameCode string, conn *websocket.Conn) *Client {
 }
 
 func (c *Client) Send(msg game.OutgoingMessage) error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
 	data, err := EncodeMessage(msg)
 	if err != nil {
 		return err
 	}
+	return c.SendRaw(data)
+}
+
+// SendRaw sends an already-encoded message.
+func (c *Client) SendRaw(data []byte) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	// A client that stops reading must not block senders forever; on timeout
 	// the library closes the connection, which ends the client's read loop.
 	ctx, cancel := context.WithTimeout(context.Background(), writeTimeout)
@@ -53,6 +59,11 @@ func (c *Client) Close() {
 	c.conn.Close(websocket.StatusNormalClosure, "")
 }
 
+// CloseWith closes the connection with a policy-violation status and reason.
+func (c *Client) CloseWith(reason string) {
+	c.conn.Close(websocket.StatusPolicyViolation, reason)
+}
+
 // ClientRegistry tracks all connected clients.
 type ClientRegistry struct {
 	mu      sync.RWMutex
@@ -65,16 +76,37 @@ func NewClientRegistry() *ClientRegistry {
 	}
 }
 
-func (cr *ClientRegistry) Add(c *Client) {
+// Add registers c as the connection for its player, returning the client it
+// replaced, if any. Each player has at most one connection.
+func (cr *ClientRegistry) Add(c *Client) (replaced *Client) {
 	cr.mu.Lock()
 	defer cr.mu.Unlock()
+	replaced = cr.clients[c.PlayerID]
 	cr.clients[c.PlayerID] = c
+	return replaced
 }
 
-func (cr *ClientRegistry) Remove(playerID string) {
+// Remove unregisters c, unless its player has since connected again. It
+// reports whether c was the player's current connection.
+func (cr *ClientRegistry) Remove(c *Client) bool {
 	cr.mu.Lock()
 	defer cr.mu.Unlock()
-	delete(cr.clients, playerID)
+	if cr.clients[c.PlayerID] != c {
+		return false
+	}
+	delete(cr.clients, c.PlayerID)
+	return true
+}
+
+// Disconnect tells a player they were removed from their game and closes
+// their connection. It may block, so call it in its own goroutine.
+func (cr *ClientRegistry) Disconnect(playerID, reason string) {
+	c := cr.Get(playerID)
+	if c == nil {
+		return
+	}
+	c.Send(game.OutgoingMessage{Type: game.MsgError, Data: map[string]string{"message": reason}})
+	c.CloseWith(reason)
 }
 
 func (cr *ClientRegistry) Get(playerID string) *Client {
@@ -90,12 +122,21 @@ func (cr *ClientRegistry) SendTo(playerID string, msg game.OutgoingMessage) {
 	}
 }
 
+// BroadcastToGame sends msg to every client in a game. The message is
+// encoded here, synchronously, because it may reference live game state
+// (player lists, score maps) that the caller holds the game lock for;
+// encoding it in the send goroutines would race with later game updates.
 func (cr *ClientRegistry) BroadcastToGame(gameCode string, msg game.OutgoingMessage) {
+	data, err := EncodeMessage(msg)
+	if err != nil {
+		log.Printf("[ws] encoding %s broadcast: %v", msg.Type, err)
+		return
+	}
 	cr.mu.RLock()
 	defer cr.mu.RUnlock()
 	for _, c := range cr.clients {
 		if c.GameCode == gameCode {
-			go c.Send(msg)
+			go c.SendRaw(data)
 		}
 	}
 }
