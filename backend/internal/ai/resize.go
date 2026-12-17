@@ -13,13 +13,18 @@ import (
 
 const maxVisionDim = 512
 
+// maxDecodeDim caps the dimensions of an image we are willing to decode, so a
+// small PNG that claims huge dimensions can't exhaust memory.
+const maxDecodeDim = 4096
+
 // resizeDataURL takes a data:image/png;base64,... string, decodes it,
-// resizes if larger than maxVisionDim, and returns a new data URL.
+// resizes if larger than maxVisionDim, and returns a new data URL. Anything
+// that isn't a PNG data URL is rejected, so arbitrary URLs are never passed on
+// to the vision API.
 func resizeDataURL(dataURL string) (string, error) {
-	b64 := strings.TrimPrefix(dataURL, "data:image/png;base64,")
-	if b64 == dataURL {
-		// Not a png data URL, pass through
-		return dataURL, nil
+	b64, ok := strings.CutPrefix(dataURL, "data:image/png;base64,")
+	if !ok {
+		return "", fmt.Errorf("not a PNG data URL")
 	}
 
 	raw, err := base64.StdEncoding.DecodeString(b64)
@@ -27,7 +32,15 @@ func resizeDataURL(dataURL string) (string, error) {
 		return "", fmt.Errorf("decode base64: %w", err)
 	}
 
-	src, _, err := image.Decode(bytes.NewReader(raw))
+	cfg, err := png.DecodeConfig(bytes.NewReader(raw))
+	if err != nil {
+		return "", fmt.Errorf("decode image header: %w", err)
+	}
+	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > maxDecodeDim || cfg.Height > maxDecodeDim {
+		return "", fmt.Errorf("image dimensions %dx%d out of range", cfg.Width, cfg.Height)
+	}
+
+	src, err := png.Decode(bytes.NewReader(raw))
 	if err != nil {
 		return "", fmt.Errorf("decode image: %w", err)
 	}

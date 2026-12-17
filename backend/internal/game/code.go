@@ -1,17 +1,18 @@
 package game
 
-import (
-	"math/rand"
-	"strings"
-)
+import "crypto/rand"
 
+// codeChars has 32 characters, so a random byte mod 32 is unbiased.
 const codeChars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 const codeLength = 5
 
+// GenerateCode returns a random game code. Codes are unguessable rather than
+// secret (players share them), so they come from crypto/rand.
 func GenerateCode() string {
-	var b strings.Builder
-	for i := 0; i < codeLength; i++ {
-		b.WriteByte(codeChars[rand.Intn(len(codeChars))])
+	b := make([]byte, codeLength)
+	rand.Read(b) // never returns an error
+	for i := range b {
+		b[i] = codeChars[int(b[i])%len(codeChars)]
 	}
-	return b.String()
+	return string(b)
 }

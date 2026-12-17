@@ -10,24 +10,34 @@ import (
 	"github.com/coder/websocket"
 )
 
+// maxMessageBytes caps a single incoming message. The largest message is a
+// drawing submission, which is limited to game.MaxDrawingBytes.
+const maxMessageBytes = game.MaxDrawingBytes + 64*1024
+
 type Handler struct {
 	Hub      *hub.Hub
 	Registry *ClientRegistry
+
+	// OriginPatterns lists extra origins (host patterns such as
+	// "localhost:5173") allowed to open a WebSocket. Same-host origins are
+	// always allowed; everything else is rejected, so other sites can't
+	// connect on a player's behalf.
+	OriginPatterns []string
 }
 
-func NewHandler(h *hub.Hub, registry *ClientRegistry) *Handler {
-	return &Handler{Hub: h, Registry: registry}
+func NewHandler(h *hub.Hub, registry *ClientRegistry, originPatterns []string) *Handler {
+	return &Handler{Hub: h, Registry: registry, OriginPatterns: originPatterns}
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{
-		InsecureSkipVerify: true, // Allow all origins in dev
+		OriginPatterns: h.OriginPatterns,
 	})
 	if err != nil {
 		log.Printf("websocket accept error: %v", err)
 		return
 	}
-	conn.SetReadLimit(10 * 1024 * 1024) // 10MB for drawing data
+	conn.SetReadLimit(maxMessageBytes)
 
 	token := r.URL.Query().Get("token")
 	gameCode := r.URL.Query().Get("game")

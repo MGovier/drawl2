@@ -4,9 +4,13 @@ import (
 	"context"
 	"drawl/internal/game"
 	"sync"
+	"time"
 
 	"github.com/coder/websocket"
 )
+
+// writeTimeout bounds how long a single message write may take.
+const writeTimeout = 10 * time.Second
 
 type Client struct {
 	PlayerID string
@@ -30,7 +34,11 @@ func (c *Client) Send(msg game.OutgoingMessage) error {
 	if err != nil {
 		return err
 	}
-	return c.conn.Write(context.Background(), websocket.MessageText, data)
+	// A client that stops reading must not block senders forever; on timeout
+	// the library closes the connection, which ends the client's read loop.
+	ctx, cancel := context.WithTimeout(context.Background(), writeTimeout)
+	defer cancel()
+	return c.conn.Write(ctx, websocket.MessageText, data)
 }
 
 func (c *Client) ReadMessage(ctx context.Context) (game.IncomingMessage, error) {

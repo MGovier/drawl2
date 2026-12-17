@@ -17,8 +17,7 @@ func (h *Handler) GuessDrawing(imageDataURL string) (string, error) {
 	// Resize to limit tokens/cost on the vision API
 	resized, err := resizeDataURL(imageDataURL)
 	if err != nil {
-		log.Printf("[ai/vision] resize failed, using original: %v", err)
-		resized = imageDataURL
+		return "???", fmt.Errorf("unusable drawing: %w", err)
 	}
 
 	body := map[string]any{
@@ -48,13 +47,13 @@ func (h *Handler) GuessDrawing(imageDataURL string) (string, error) {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+h.APIKey)
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return "???", fmt.Errorf("openai request failed: %w", err)
 	}
 	defer resp.Body.Close()
 
-	respBody, _ := io.ReadAll(resp.Body)
+	respBody, _ := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
 
 	if resp.StatusCode != http.StatusOK {
 		log.Printf("[ai/vision] OpenAI returned %d: %s", resp.StatusCode, string(respBody))

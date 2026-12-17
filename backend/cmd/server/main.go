@@ -69,12 +69,32 @@ func main() {
 
 	h := hub.New()
 	registry := ws.NewClientRegistry()
-	wsHandler := ws.NewHandler(h, registry)
+	// Extra WebSocket origins, for a frontend served from another origin.
+	// Same-host origins are always allowed.
+	var wsOrigins []string
+	if v := os.Getenv("WS_ALLOWED_ORIGINS"); v != "" {
+		for _, o := range strings.Split(v, ",") {
+			if o = strings.TrimSpace(o); o != "" {
+				wsOrigins = append(wsOrigins, o)
+			}
+		}
+		log.Printf("Allowing WebSocket connections from extra origins %v", wsOrigins)
+	}
+	wsHandler := ws.NewHandler(h, registry, wsOrigins)
 	handlers := &api.Handlers{Hub: h, Registry: registry, AI: aiHandler, IP: ipResolver, Geo: allowlist, AllowedCountries: allowedCountries, GameLimit: gameLimit}
 	router := api.NewRouter(h, registry, wsHandler, handlers)
 
 	log.Printf("Starting server on :%s", port)
-	if err := http.ListenAndServe(":"+port, router); err != nil {
+	// No server-wide ReadTimeout/WriteTimeout: they would cut off long-lived
+	// WebSockets. API routes set their own deadlines instead.
+	srv := &http.Server{
+		Addr:              ":" + port,
+		Handler:           router,
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       2 * time.Minute,
+		MaxHeaderBytes:    64 << 10,
+	}
+	if err := srv.ListenAndServe(); err != nil {
 		log.Fatal(err)
 	}
 }

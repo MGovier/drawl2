@@ -53,9 +53,7 @@ func (h *Handlers) CreateGame(w http.ResponseWriter, r *http.Request) {
 		httpError(w, "name required", http.StatusBadRequest)
 		return
 	}
-	if len(req.PlayerName) > 20 {
-		req.PlayerName = req.PlayerName[:20]
-	}
+	req.PlayerName = game.Truncate(req.PlayerName, game.MaxNameLen)
 
 	if h.GameLimit != nil && !h.GameLimit.Allow(ip) {
 		log.Printf("[api] create rejected: ip=%s hit daily game limit", ip)
@@ -126,9 +124,7 @@ func (h *Handlers) JoinGame(w http.ResponseWriter, r *http.Request) {
 		httpError(w, "name and code required", http.StatusBadRequest)
 		return
 	}
-	if len(req.PlayerName) > 20 {
-		req.PlayerName = req.PlayerName[:20]
-	}
+	req.PlayerName = game.Truncate(req.PlayerName, game.MaxNameLen)
 
 	g := h.Hub.GetGame(req.Code)
 	if g == nil {

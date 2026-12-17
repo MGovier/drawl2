@@ -6,13 +6,18 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 func NewRouter(h *hub.Hub, registry *ws.ClientRegistry, wsHandler *ws.Handler, handlers *Handlers) http.Handler {
 	mux := http.NewServeMux()
 
-	mux.Handle("POST /api/games", RateLimitMiddleware(handlers.IP, http.HandlerFunc(handlers.CreateGame)))
-	mux.HandleFunc("POST /api/games/join", handlers.JoinGame)
+	// Burst limits: creating is expensive, joining is cheap but limited so
+	// game codes can't be brute-forced. A whole party may share one IP.
+	createLimit := NewRateLimiter(5, 30, time.Minute)
+	joinLimit := NewRateLimiter(30, 600, time.Minute)
+	mux.Handle("POST /api/games", APIRequestMiddleware(RateLimitMiddleware(handlers.IP, createLimit, http.HandlerFunc(handlers.CreateGame))))
+	mux.Handle("POST /api/games/join", APIRequestMiddleware(RateLimitMiddleware(handlers.IP, joinLimit, http.HandlerFunc(handlers.JoinGame))))
 	mux.Handle("/ws", wsHandler)
 
 	// Serve static frontend if the directory exists
@@ -30,5 +35,5 @@ func NewRouter(h *hub.Hub, registry *ws.ClientRegistry, wsHandler *ws.Handler, h
 		})
 	}
 
-	return CORSMiddleware(mux)
+	return SecurityHeadersMiddleware(mux)
 }

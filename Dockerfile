@@ -34,5 +34,8 @@ ENV ALLOWED_COUNTRIES=GB \
     CLOUDFLARE_IP_FILES=/app/geo/cf-v4.txt,/app/geo/cf-v6.txt
 COPY --from=backend /app/server .
 COPY --from=frontend /app/dist ./static
+# Run as an unprivileged user; the app only needs to read its files.
+RUN addgroup -S app && adduser -S -G app -H -D app
+USER app
 EXPOSE 8080
 CMD ["./server"]
