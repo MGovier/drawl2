@@ -4,6 +4,7 @@ import (
 	"drawl/internal/geo"
 	"net"
 	"net/http"
+	"net/netip"
 	"strings"
 	"sync"
 	"time"
@@ -34,6 +35,7 @@ func NewRateLimiter(ipLimit, globalLimit int, window time.Duration) *RateLimiter
 // Allow records an event for ip and reports whether it is within the limits.
 // Rejected attempts are not recorded.
 func (rl *RateLimiter) Allow(ip string) bool {
+	ip = limitKey(ip)
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
 
@@ -60,6 +62,22 @@ func (rl *RateLimiter) Allow(ip string) bool {
 	rl.global = append(rl.global, now)
 	rl.perIP[ip] = append(rl.perIP[ip], now)
 	return true
+}
+
+// limitKey is the key an address is rate limited under. IPv6 addresses are
+// grouped by their /64: one home or server connection is usually given a
+// whole /64, so limiting single addresses would let one client rotate through
+// billions of them.
+func limitKey(ip string) string {
+	addr, err := netip.ParseAddr(strings.TrimSpace(ip))
+	if err != nil {
+		return ip
+	}
+	addr = addr.Unmap()
+	if addr.Is6() {
+		return netip.PrefixFrom(addr.WithZone(""), 64).Masked().String()
+	}
+	return addr.String()
 }
 
 func pruneOld(times []time.Time, cutoff time.Time) []time.Time {

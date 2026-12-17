@@ -12,7 +12,8 @@ export function useWebSocket(onMessage: (msg: ServerMessage) => void) {
     }
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const host = window.location.host;
-    const ws = new WebSocket(`${protocol}//${host}/ws?token=${token}&game=${gameCode}`);
+    const params = new URLSearchParams({ token, game: gameCode });
+    const ws = new WebSocket(`${protocol}//${host}/ws?${params}`);
 
     ws.onmessage = (e) => {
       const msg = JSON.parse(e.data) as ServerMessage;

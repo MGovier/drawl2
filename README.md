@@ -56,6 +56,7 @@ Open `http://localhost:5173`.
 |---|---|
 | `PORT` | Backend port (default `8080`) |
 | `OPENAI_API_KEY` | Enables AI bot players. Without it, bots submit placeholders. |
+| `AI_DAILY_LIMIT` | OpenAI calls (drawings + guesses) allowed across all games per 24h (default `1000`, `0` = unlimited). Once reached, bots fall back to placeholders until the period ends. A full game of 1 human + 7 bots makes about 56 calls. |
 | `ALLOWED_COUNTRIES` | Comma-separated country codes (e.g. `GB`) checked against Cloudflare's `CF-IPCountry` on requests that come through Cloudflare. Preferred over the IP lists because it correctly locates iCloud Private Relay / WARP users. The Docker image sets `GB`. |
 | `GEO_ALLOWLIST_FILES` | Comma-separated CIDR list files; only IPs in these ranges (plus loopback/private) may create games. Used when Cloudflare gives no country (direct requests, or `XX`). Unset = anywhere. The Docker image sets this to UK ranges from ipdeny.com. |
 | `DAILY_GAME_LIMIT` | Games each IP may create per rolling 24h (default `5`, `0` = unlimited). |
@@ -63,7 +64,9 @@ Open `http://localhost:5173`.
 | `WS_ALLOWED_ORIGINS` | Comma-separated extra origins (host patterns, e.g. `app.example.com`) allowed to open WebSockets. Same-origin connections are always allowed (including via the Vite dev proxy, which keeps the browser's Host); any other origin is rejected. Only needed if the frontend is served from a different origin. |
 | `CLOUDFLARE_IP_FILES` | Comma-separated Cloudflare CIDR list files. Requests from these ranges have their client IP read from `CF-Connecting-IP`. The Docker image sets this from cloudflare.com/ips. |
 
-The connecting IP is taken from Fly.io's `Fly-Client-IP` header (or the connection address). If that is a Cloudflare proxy, the real client IP comes from `CF-Connecting-IP`; the header is ignored from any other source, so it can't be spoofed by calling the Fly app directly. Limits are held in memory, so they reset when the machine restarts.
+The connecting IP is taken from Fly.io's `Fly-Client-IP` header (or the connection address). If that is a Cloudflare proxy, the real client IP comes from `CF-Connecting-IP`; the header is ignored from any other source, so it can't be spoofed by calling the Fly app directly. Rate limits group IPv6 addresses by their /64, since one connection usually owns a whole /64. Limits are held in memory, so they reset when the machine restarts.
+
+Games nobody is connected to are removed after 10 minutes, and at most 2,000 games are held at once.
 
 Copy `.env.example` or create `.env` in the project root.
 

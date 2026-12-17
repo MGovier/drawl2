@@ -3,11 +3,21 @@ package game
 import (
 	"encoding/base64"
 	"encoding/json"
-	"fmt"
+	"errors"
 	"log"
+	"runtime/debug"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
+)
+
+// MaxPlayers caps the players (human and AI) in one game.
+const MaxPlayers = 8
+
+var (
+	ErrGameStarted = errors.New("game already started")
+	ErrGameFull    = errors.New("game is full")
 )
 
 // Message types
@@ -16,7 +26,7 @@ const (
 	MsgJoin          = "join"
 	MsgAddAI         = "add_ai"
 	MsgStartGame     = "start_game"
-	MsgSubmitDrawing  = "submit_drawing"
+	MsgSubmitDrawing = "submit_drawing"
 	MsgSubmitGuess   = "submit_guess"
 	MsgKickPlayer    = "kick_player"
 
@@ -58,14 +68,29 @@ type AIHandler interface {
 }
 
 type Game struct {
-	mu        sync.Mutex
-	State     *GameState
-	send      SendFunc
-	broadcast BroadcastFunc
-	ai        AIHandler
+	mu         sync.Mutex
+	State      *GameState
+	send       SendFunc
+	broadcast  BroadcastFunc
+	ai         AIHandler
 	timer      *time.Timer
 	tickCancel chan struct{}   // closed to stop the tick goroutine
 	submitted  map[string]bool // tracks submissions per round
+
+	// turnSeq changes whenever a turn starts or the game is reset or stopped,
+	// so an AI result that arrives late (after its turn timed out) is
+	// discarded instead of being recorded against a later turn.
+	turnSeq int
+	// stopped is set once no human players remain; nothing more is scheduled.
+	stopped bool
+
+	// onRemove is called (with the lock held) when a player is kicked, so the
+	// connection layer can drop their connection.
+	onRemove func(playerID string)
+
+	// conns counts open connections; idleSince is when it last became 0.
+	conns     int
+	idleSince time.Time
 }
 
 func NewGame(code string, host *Player, send SendFunc, broadcast BroadcastFunc, ai AIHandler) *Game {
@@ -75,12 +100,40 @@ func NewGame(code string, host *Player, send SendFunc, broadcast BroadcastFunc, 
 		broadcast: broadcast,
 		ai:        ai,
 		submitted: make(map[string]bool),
+		idleSince: time.Now(),
 	}
+}
+
+// SetOnRemove registers a callback run when a player is kicked. It is called
+// with the game lock held, so it must not block or call back into the game.
+func (g *Game) SetOnRemove(fn func(playerID string)) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.onRemove = fn
+}
+
+// recoverPanic logs and swallows a panic. It is deferred at the top of every
+// goroutine the game starts: a panic there would otherwise crash the whole
+// server, ending every game, not just this one.
+func (g *Game) recoverPanic(where string) {
+	if r := recover(); r != nil {
+		log.Printf("[game %s] recovered panic in %s: %v\n%s", g.State.Code, where, r, debug.Stack())
+	}
+}
+
+func (g *Game) sendError(playerID, message string) {
+	g.send(playerID, OutgoingMessage{Type: MsgError, Data: map[string]string{"message": message}})
 }
 
 func (g *Game) HandleMessage(playerID string, msg IncomingMessage) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+
+	// A player who has been kicked may still have a connection open for a
+	// moment; ignore anything they send.
+	if g.State.FindPlayer(playerID) == nil {
+		return
+	}
 
 	switch msg.Type {
 	case MsgAddAI:
@@ -100,24 +153,93 @@ func (g *Game) HandleMessage(playerID string, msg IncomingMessage) {
 	}
 }
 
-func (g *Game) HandleJoin(player *Player) {
+// HandleJoin adds player to the game, or reports why it can't.
+func (g *Game) HandleJoin(player *Player) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 
-	if g.State.Phase != PhaseLobby {
-		g.send(player.ID, OutgoingMessage{Type: MsgError, Data: map[string]string{"message": "game already started"}})
-		return
+	if g.State.Phase != PhaseLobby || g.stopped {
+		return ErrGameStarted
 	}
-	if g.State.PlayerCount() >= 8 {
-		g.send(player.ID, OutgoingMessage{Type: MsgError, Data: map[string]string{"message": "game is full"}})
-		return
+	if g.State.PlayerCount() >= MaxPlayers {
+		return ErrGameFull
 	}
 
 	g.State.AddPlayer(player)
 	g.broadcast(OutgoingMessage{Type: MsgPlayerJoined, Data: map[string]interface{}{
 		"player": player,
 	}})
-	g.sendGameState(player.ID)
+	return nil
+}
+
+// FindPlayerByToken returns the human player holding token, or nil.
+func (g *Game) FindPlayerByToken(token string) *Player {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.State.FindPlayerByToken(token)
+}
+
+// InitialState is the game_state message sent to a player when they connect.
+// It is built under the lock so it can't race with game updates.
+func (g *Game) InitialState(playerID string) OutgoingMessage {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	players := make([]Player, len(g.State.Players))
+	for i, p := range g.State.Players {
+		players[i] = *p
+	}
+	return OutgoingMessage{Type: MsgGameState, Data: map[string]interface{}{
+		"code":        g.State.Code,
+		"phase":       g.State.Phase,
+		"players":     players,
+		"round":       g.State.Round,
+		"totalRounds": g.State.TotalRounds,
+		"hostId":      g.State.HostID,
+		"playerId":    playerID,
+	}}
+}
+
+// ClientConnected and ClientDisconnected track open connections, so games
+// nobody is connected to can be cleaned up.
+func (g *Game) ClientConnected() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.conns++
+}
+
+func (g *Game) ClientDisconnected() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.conns--
+	if g.conns <= 0 {
+		g.conns = 0
+		g.idleSince = time.Now()
+	}
+}
+
+// IdleFor reports how long the game has had no open connections (0 if it
+// has some).
+func (g *Game) IdleFor(now time.Time) time.Duration {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.conns > 0 {
+		return 0
+	}
+	return now.Sub(g.idleSince)
+}
+
+// Stop cancels the game's timers and makes it ignore pending AI results. It
+// is called when the game is removed from the hub.
+func (g *Game) Stop() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.stopLocked()
+}
+
+func (g *Game) stopLocked() {
+	g.stopped = true
+	g.turnSeq++
+	g.stopTimer()
 }
 
 func (g *Game) HandleDisconnect(playerID string) {
@@ -156,27 +278,28 @@ func (g *Game) HandleDisconnect(playerID string) {
 		"playerId": playerID,
 		"hostId":   g.State.HostID,
 	}})
-}
 
-func (g *Game) sendGameState(playerID string) {
-	g.send(playerID, OutgoingMessage{Type: MsgGameState, Data: map[string]interface{}{
-		"code":        g.State.Code,
-		"phase":       g.State.Phase,
-		"players":     g.State.Players,
-		"round":       g.State.Round,
-		"totalRounds": g.State.TotalRounds,
-		"hostId":      g.State.HostID,
-		"scores":      g.State.Scores,
-	}})
+	// With no humans left, stop: otherwise the turn timers would keep the
+	// game running, and AI players would keep calling the paid AI API, for
+	// nobody.
+	if len(g.State.HumanPlayers()) == 0 {
+		g.stopLocked()
+	}
 }
 
 func (g *Game) handleAddAI(playerID string) {
 	if playerID != g.State.HostID {
-		g.send(playerID, OutgoingMessage{Type: MsgError, Data: map[string]string{"message": "only host can add AI"}})
+		g.sendError(playerID, "only host can add AI")
 		return
 	}
-	if g.State.PlayerCount() >= 8 {
-		g.send(playerID, OutgoingMessage{Type: MsgError, Data: map[string]string{"message": "game is full"}})
+	// Players can only change in the lobby: each round assigns every player a
+	// chain by index, so a player added mid-game would have no chain.
+	if g.State.Phase != PhaseLobby {
+		g.sendError(playerID, "game already started")
+		return
+	}
+	if g.State.PlayerCount() >= MaxPlayers {
+		g.sendError(playerID, "game is full")
 		return
 	}
 	ai := NewAIPlayer()
@@ -188,7 +311,13 @@ func (g *Game) handleAddAI(playerID string) {
 
 func (g *Game) handleStartGame(playerID string) {
 	if playerID != g.State.HostID {
-		g.send(playerID, OutgoingMessage{Type: MsgError, Data: map[string]string{"message": "only host can start"}})
+		g.sendError(playerID, "only host can start")
+		return
+	}
+	// Starting again mid-game would restart the rounds (and their AI turns)
+	// as often as the host liked.
+	if g.State.Phase != PhaseLobby {
+		g.sendError(playerID, "game already started")
 		return
 	}
 	if g.State.PlayerCount() < 2 {
@@ -205,6 +334,11 @@ func (g *Game) handleStartGame(playerID string) {
 }
 
 func (g *Game) startTurn() {
+	if g.stopped {
+		return
+	}
+	g.turnSeq++
+	seq := g.turnSeq
 	turnType := "draw"
 	if g.State.Round%2 == 1 {
 		turnType = "guess"
@@ -221,15 +355,15 @@ func (g *Game) startTurn() {
 		}
 
 		turnData := map[string]interface{}{
-			"round":      g.State.Round,
+			"round":       g.State.Round,
 			"totalRounds": g.State.TotalRounds,
-			"turnType":   info.TurnType,
-			"prompt":     info.Prompt,
-			"timeLimit":  g.State.TurnTime,
+			"turnType":    info.TurnType,
+			"prompt":      info.Prompt,
+			"timeLimit":   g.State.TurnTime,
 		}
 
 		if p.Type == AIPlayer {
-			go g.handleAITurn(info)
+			go g.handleAITurn(info, seq)
 		} else {
 			g.send(info.PlayerID, OutgoingMessage{Type: MsgTurnStart, Data: turnData})
 		}
@@ -254,6 +388,7 @@ func (g *Game) startTimer() {
 	g.stopTimer()
 
 	g.timer = time.AfterFunc(time.Duration(g.State.TurnTime)*time.Second, func() {
+		defer g.recoverPanic("turn timer")
 		g.mu.Lock()
 		defer g.mu.Unlock()
 		g.forceSubmitAll()
@@ -263,8 +398,9 @@ func (g *Game) startTimer() {
 	// Tick every second — exits when tickCancel is closed
 	done := make(chan struct{})
 	g.tickCancel = done
+	remaining := g.State.TurnTime
 	go func() {
-		remaining := g.State.TurnTime
+		defer g.recoverPanic("turn ticker")
 		for remaining > 0 {
 			select {
 			case <-done:
@@ -283,12 +419,20 @@ func (g *Game) startTimer() {
 	}()
 }
 
+// forceSubmitAll submits a blank entry for every chain still waiting for one
+// this round. It goes by the chains rather than by who has submitted, so the
+// round always completes, even if players leaving mid-game have shifted
+// which chain each player is assigned.
 func (g *Game) forceSubmitAll() {
 	for _, p := range g.State.Players {
-		if g.submitted[p.ID] {
+		chainIdx, turnType := g.State.GetAssignment(p.Index)
+		if chainIdx < 0 || chainIdx >= len(g.State.Chains) {
 			continue
 		}
-		chainIdx, turnType := g.State.GetAssignment(p.Index)
+		if len(g.State.Chains[chainIdx].Entries) > g.State.Round {
+			g.submitted[p.ID] = true
+			continue
+		}
 		if turnType == TurnDraw {
 			g.State.Chains[chainIdx].Entries = append(g.State.Chains[chainIdx].Entries, ChainEntry{
 				PlayerID: p.ID, Type: TurnDraw, Drawing: "",
@@ -302,59 +446,64 @@ func (g *Game) forceSubmitAll() {
 	}
 }
 
-func (g *Game) handleAITurn(info TurnInfo) {
+// handleAITurn plays one turn for an AI player. The AI call can take a long
+// time, so it runs without the game lock, and its result is only recorded if
+// the same turn is still in progress.
+func (g *Game) handleAITurn(info TurnInfo, seq int) {
+	defer g.recoverPanic("AI turn")
+
 	g.mu.Lock()
-	if g.ai == nil {
-		// No AI handler, submit placeholder
-		if info.TurnType == TurnDraw {
-			g.State.SubmitDrawing(info.PlayerID, "")
-		} else {
-			g.State.SubmitGuess(info.PlayerID, "???")
-		}
-		g.submitted[info.PlayerID] = true
-		g.checkRoundComplete()
-		g.mu.Unlock()
-		return
-	}
 	ai := g.ai
+	round := g.State.Round
+	playerName := "unknown"
+	if p := g.State.FindPlayer(info.PlayerID); p != nil {
+		playerName = p.Name
+	}
 	g.mu.Unlock()
 
-	player := g.State.FindPlayer(info.PlayerID)
-	playerName := "unknown"
-	if player != nil {
-		playerName = player.Name
-	}
-
 	var result string
-	if info.TurnType == TurnGuess {
-		log.Printf("[game] AI %q guessing drawing (round %d, chain %d, prompt_size=%d)",
-			playerName, g.State.Round, info.ChainIdx, len(info.Prompt))
-		var err error
-		result, err = ai.GuessDrawing(info.Prompt)
-		if err != nil {
-			log.Printf("[game] AI %q guess failed, using original prompt: %v", playerName, err)
-			// Fall back to the chain's original word
-			result = g.State.Chains[info.ChainIdx].OriginalWord
-		}
-		result = Truncate(strings.TrimSpace(result), MaxGuessLen)
-	} else {
-		log.Printf("[game] AI %q drawing prompt=%q (round %d, chain %d)",
-			playerName, info.Prompt, g.State.Round, info.ChainIdx)
-		var err error
-		result, err = ai.DrawPrompt(info.Prompt)
-		if err != nil {
-			log.Printf("[game] AI %q draw failed, using fallback: %v", playerName, err)
-			// Fall back to the most recent drawing in the chain, or a placeholder
-			result = aiFallbackDrawing(g.State.Chains[info.ChainIdx])
+	var err error
+	if ai != nil {
+		if info.TurnType == TurnGuess {
+			log.Printf("[game %s] AI %q guessing drawing (round %d, chain %d, prompt_size=%d)",
+				g.State.Code, playerName, round, info.ChainIdx, len(info.Prompt))
+			result, err = ai.GuessDrawing(info.Prompt)
+		} else {
+			log.Printf("[game %s] AI %q drawing prompt=%q (round %d, chain %d)",
+				g.State.Code, playerName, info.Prompt, round, info.ChainIdx)
+			result, err = ai.DrawPrompt(info.Prompt)
 		}
 	}
 
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	if g.turnSeq != seq || g.State.Phase != PhasePlaying || g.submitted[info.PlayerID] {
+		log.Printf("[game %s] AI %q result arrived after its turn ended, discarding", g.State.Code, playerName)
+		return
+	}
+
+	switch {
+	case ai == nil:
+		// No AI handler: submit a placeholder.
+		if info.TurnType == TurnDraw {
+			result = ""
+		} else {
+			result = "???"
+		}
+	case err != nil && info.TurnType == TurnGuess:
+		log.Printf("[game %s] AI %q guess failed, using original prompt: %v", g.State.Code, playerName, err)
+		// Fall back to the chain's original word
+		result = g.State.Chains[info.ChainIdx].OriginalWord
+	case err != nil:
+		log.Printf("[game %s] AI %q draw failed, using fallback: %v", g.State.Code, playerName, err)
+		// Fall back to the most recent drawing in the chain, or a placeholder
+		result = aiFallbackDrawing(g.State.Chains[info.ChainIdx])
+	}
+
 	if info.TurnType == TurnDraw {
 		g.State.SubmitDrawing(info.PlayerID, result)
 	} else {
-		g.State.SubmitGuess(info.PlayerID, result)
+		g.State.SubmitGuess(info.PlayerID, Truncate(strings.TrimSpace(result), MaxGuessLen))
 	}
 	g.submitted[info.PlayerID] = true
 	g.checkRoundComplete()
@@ -394,19 +543,19 @@ func (g *Game) handleSubmitDrawing(playerID string, data json.RawMessage) {
 	}
 	var d submitDrawingData
 	if err := json.Unmarshal(data, &d); err != nil {
-		g.send(playerID, OutgoingMessage{Type: MsgError, Data: map[string]string{"message": "invalid data"}})
+		g.sendError(playerID, "invalid data")
 		return
 	}
 	if len(d.Drawing) > MaxDrawingBytes {
-		g.send(playerID, OutgoingMessage{Type: MsgError, Data: map[string]string{"message": "drawing too large"}})
+		g.sendError(playerID, "drawing too large")
 		return
 	}
 	if !ValidDrawing(d.Drawing) {
-		g.send(playerID, OutgoingMessage{Type: MsgError, Data: map[string]string{"message": "invalid drawing"}})
+		g.sendError(playerID, "invalid drawing")
 		return
 	}
-	if !g.State.SubmitDrawing(playerID, d.Drawing) {
-		g.send(playerID, OutgoingMessage{Type: MsgError, Data: map[string]string{"message": "cannot submit drawing now"}})
+	if g.State.Phase != PhasePlaying || !g.State.SubmitDrawing(playerID, d.Drawing) {
+		g.sendError(playerID, "cannot submit drawing now")
 		return
 	}
 	g.submitted[playerID] = true
@@ -424,12 +573,12 @@ func (g *Game) handleSubmitGuess(playerID string, data json.RawMessage) {
 	}
 	var d submitGuessData
 	if err := json.Unmarshal(data, &d); err != nil {
-		g.send(playerID, OutgoingMessage{Type: MsgError, Data: map[string]string{"message": "invalid data"}})
+		g.sendError(playerID, "invalid data")
 		return
 	}
 	d.Guess = Truncate(strings.TrimSpace(d.Guess), MaxGuessLen)
-	if !g.State.SubmitGuess(playerID, d.Guess) {
-		g.send(playerID, OutgoingMessage{Type: MsgError, Data: map[string]string{"message": "cannot submit guess now"}})
+	if g.State.Phase != PhasePlaying || !g.State.SubmitGuess(playerID, d.Guess) {
+		g.sendError(playerID, "cannot submit guess now")
 		return
 	}
 	g.submitted[playerID] = true
@@ -470,6 +619,7 @@ func (g *Game) checkRoundComplete() {
 
 	// Small delay before next turn
 	time.AfterFunc(500*time.Millisecond, func() {
+		defer g.recoverPanic("next turn")
 		g.mu.Lock()
 		defer g.mu.Unlock()
 		if g.State.Phase == PhasePlaying {
@@ -512,19 +662,17 @@ func (g *Game) checkAllVotesIn() {
 		}
 	}
 	if bestKey != "" {
-		var ci, ei int
-		if _, err := fmt.Sscanf(bestKey, "%d:%d", &ci, &ei); err == nil {
-			if ci >= 0 && ci < len(g.State.Chains) && ei >= 0 && ei < len(g.State.Chains[ci].Entries) {
-				authorID := g.State.Chains[ci].Entries[ei].PlayerID
-				g.State.Scores[authorID]++
-			}
+		// Keys were validated when the votes were submitted.
+		if ci, ei, ok := g.parseFavKey(bestKey); ok {
+			authorID := g.State.Chains[ci].Entries[ei].PlayerID
+			g.State.Scores[authorID]++
 		}
 	}
 
 	g.broadcast(OutgoingMessage{Type: MsgScoreUpdate, Data: map[string]interface{}{
-		"scores":      g.State.Scores,
-		"favDrawing":  bestKey,
-		"votingDone":  true,
+		"scores":     g.State.Scores,
+		"favDrawing": bestKey,
+		"votingDone": true,
 	}})
 }
 
@@ -534,17 +682,25 @@ type kickData struct {
 
 func (g *Game) handleKickPlayer(playerID string, data json.RawMessage) {
 	if playerID != g.State.HostID {
-		g.send(playerID, OutgoingMessage{Type: MsgError, Data: map[string]string{"message": "only host can kick"}})
+		g.sendError(playerID, "only host can kick")
+		return
+	}
+	// Removing a player mid-game would leave their chain without entries.
+	if g.State.Phase != PhaseLobby {
+		g.sendError(playerID, "players can only be removed in the lobby")
 		return
 	}
 	var d kickData
 	if err := json.Unmarshal(data, &d); err != nil {
 		return
 	}
-	if d.PlayerID == playerID {
-		return // can't kick yourself
+	if d.PlayerID == playerID || g.State.FindPlayer(d.PlayerID) == nil {
+		return // can't kick yourself, or someone who isn't here
 	}
 	g.State.RemovePlayer(d.PlayerID)
+	if g.onRemove != nil {
+		g.onRemove(d.PlayerID)
+	}
 	g.broadcast(OutgoingMessage{Type: MsgPlayerLeft, Data: map[string]interface{}{
 		"playerId": d.PlayerID,
 		"hostId":   g.State.HostID,
@@ -558,7 +714,7 @@ type submitVotesData struct {
 
 func (g *Game) handleSubmitVotes(playerID string, data json.RawMessage) {
 	if g.State.Phase != PhaseReveal {
-		g.send(playerID, OutgoingMessage{Type: MsgError, Data: map[string]string{"message": "not in reveal phase"}})
+		g.sendError(playerID, "not in reveal phase")
 		return
 	}
 	if g.State.VotesSubmitted[playerID] {
@@ -566,21 +722,62 @@ func (g *Game) handleSubmitVotes(playerID string, data json.RawMessage) {
 	}
 	var d submitVotesData
 	if err := json.Unmarshal(data, &d); err != nil {
-		g.send(playerID, OutgoingMessage{Type: MsgError, Data: map[string]string{"message": "invalid data"}})
+		g.sendError(playerID, "invalid data")
 		return
 	}
-	g.State.Votes[playerID] = &PlayerVote{SuccessChains: d.SuccessChains, FavDrawing: d.FavDrawing}
+
+	// Each chain can get at most one vote from each player: without this a
+	// player could list the same chain thousands of times in one message.
+	seen := make(map[int]bool)
+	var chains []int
+	for _, ci := range d.SuccessChains {
+		if ci >= 0 && ci < len(g.State.Chains) && !seen[ci] {
+			seen[ci] = true
+			chains = append(chains, ci)
+		}
+	}
+	fav := ""
+	if ci, ei, ok := g.parseFavKey(d.FavDrawing); ok {
+		fav = strconv.Itoa(ci) + ":" + strconv.Itoa(ei)
+	}
+
+	g.State.Votes[playerID] = &PlayerVote{SuccessChains: chains, FavDrawing: fav}
 	g.State.VotesSubmitted[playerID] = true
 	g.send(playerID, OutgoingMessage{Type: MsgWaiting, Data: nil})
 	g.checkAllVotesIn()
 }
 
+// parseFavKey parses a favourite-drawing key ("chainIdx:entryIdx") and
+// reports whether it names a drawing in this game.
+func (g *Game) parseFavKey(key string) (ci, ei int, ok bool) {
+	a, b, found := strings.Cut(key, ":")
+	if !found {
+		return 0, 0, false
+	}
+	ci, err1 := strconv.Atoi(a)
+	ei, err2 := strconv.Atoi(b)
+	if err1 != nil || err2 != nil || ci < 0 || ci >= len(g.State.Chains) {
+		return 0, 0, false
+	}
+	entries := g.State.Chains[ci].Entries
+	if ei < 0 || ei >= len(entries) || entries[ei].Type != TurnDraw {
+		return 0, 0, false
+	}
+	return ci, ei, true
+}
+
 func (g *Game) handlePlayAgain(playerID string) {
 	if playerID != g.State.HostID {
-		g.send(playerID, OutgoingMessage{Type: MsgError, Data: map[string]string{"message": "only host can restart"}})
+		g.sendError(playerID, "only host can restart")
+		return
+	}
+	if g.State.Phase != PhaseReveal {
+		g.sendError(playerID, "game is not over yet")
 		return
 	}
 	log.Printf("[game %s] play again requested by host", g.State.Code)
+	g.stopTimer()
+	g.turnSeq++
 	g.State.ResetForNewGame()
 	g.submitted = make(map[string]bool)
 	g.broadcast(OutgoingMessage{Type: MsgReturnToLobby, Data: map[string]interface{}{

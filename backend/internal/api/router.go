@@ -3,9 +3,10 @@ package api
 import (
 	"drawl/internal/hub"
 	"drawl/internal/ws"
+	"io/fs"
 	"net/http"
 	"os"
-	"path/filepath"
+	"path"
 	"strings"
 	"time"
 )
@@ -17,27 +18,51 @@ func NewRouter(h *hub.Hub, registry *ws.ClientRegistry, wsHandler *ws.Handler, h
 	// game codes can't be brute-forced. A whole party may share one IP.
 	createLimit := NewRateLimiter(5, 30, time.Minute)
 	joinLimit := NewRateLimiter(30, 600, time.Minute)
-	mux.Handle("POST /api/games", APIRequestMiddleware(RateLimitMiddleware(handlers.IP, createLimit, http.HandlerFunc(handlers.CreateGame))))
-	mux.Handle("POST /api/games/join", APIRequestMiddleware(RateLimitMiddleware(handlers.IP, joinLimit, http.HandlerFunc(handlers.JoinGame))))
-	mux.Handle("/ws", wsHandler)
+	// WebSocket handshakes are checked against a game code and token, so
+	// they're limited too, or they could be used to guess codes instead.
+	wsLimit := NewRateLimiter(60, 0, time.Minute)
+
+	// Reject cross-site requests to the API, so other sites can't make a
+	// visitor's browser create or join games (using up their daily limit).
+	csrf := http.NewCrossOriginProtection()
+	api := func(limit *RateLimiter, fn http.HandlerFunc) http.Handler {
+		return csrf.Handler(RequireJSON(APIRequestMiddleware(RateLimitMiddleware(handlers.IP, limit, fn))))
+	}
+	mux.Handle("POST /api/games", api(createLimit, handlers.CreateGame))
+	mux.Handle("POST /api/games/join", api(joinLimit, handlers.JoinGame))
+	mux.Handle("/ws", RateLimitMiddleware(handlers.IP, wsLimit, wsHandler))
 
 	// Serve static frontend if the directory exists
 	staticDir := "./static"
 	if _, err := os.Stat(staticDir); err == nil {
-		fs := http.FileServer(http.Dir(staticDir))
-		mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-			setStaticCacheHeaders(w, r.URL.Path)
-			// Try the exact file first; fall back to index.html for SPA routing
-			path := filepath.Join(staticDir, r.URL.Path)
-			if _, err := os.Stat(path); os.IsNotExist(err) {
-				http.ServeFile(w, r, filepath.Join(staticDir, "index.html"))
-				return
-			}
-			fs.ServeHTTP(w, r)
-		})
+		mux.Handle("/", staticHandler(staticDir))
 	}
 
 	return SecurityHeadersMiddleware(mux)
+}
+
+// staticHandler serves the built frontend from dir. Paths that aren't a file
+// (including directories, so their contents are never listed) get
+// index.html, for client-side routing. Lookups go through an fs.FS, which
+// refuses paths that would leave dir.
+func staticHandler(dir string) http.Handler {
+	root := os.DirFS(dir)
+	files := http.FileServerFS(root)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			w.Header().Set("Allow", "GET, HEAD")
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		name := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
+		if info, err := fs.Stat(root, name); err != nil || info.IsDir() {
+			setStaticCacheHeaders(w, "/index.html")
+			http.ServeFileFS(w, r, root, "index.html")
+			return
+		}
+		setStaticCacheHeaders(w, r.URL.Path)
+		files.ServeHTTP(w, r)
+	})
 }
 
 // setStaticCacheHeaders lets browsers keep Vite's content-hashed assets

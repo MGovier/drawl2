@@ -6,6 +6,7 @@ import (
 	"drawl/internal/hub"
 	"drawl/internal/ws"
 	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
 	"strings"
@@ -71,8 +72,16 @@ func (h *Handlers) CreateGame(w http.ResponseWriter, r *http.Request) {
 		h.Registry.BroadcastToGame(gameCode, msg)
 	}
 
-	g := h.Hub.CreateGame(host, send, broadcast, h.AI)
+	g, err := h.Hub.CreateGame(host, send, broadcast, h.AI)
+	if err != nil {
+		log.Printf("[api] create rejected: %v", err)
+		httpError(w, "the server is busy, try again later", http.StatusServiceUnavailable)
+		return
+	}
 	gameCode = g.State.Code
+	g.SetOnRemove(func(playerID string) {
+		go h.Registry.Disconnect(playerID, "you were removed from the game")
+	})
 	log.Printf("[api] game created code=%s host=%q", gameCode, req.PlayerName)
 
 	w.Header().Set("Content-Type", "application/json")
@@ -133,7 +142,14 @@ func (h *Handlers) JoinGame(w http.ResponseWriter, r *http.Request) {
 	}
 
 	player := game.NewHumanPlayer(req.PlayerName)
-	g.HandleJoin(player)
+	if err := g.HandleJoin(player); err != nil {
+		status := http.StatusConflict
+		if !errors.Is(err, game.ErrGameStarted) && !errors.Is(err, game.ErrGameFull) {
+			status = http.StatusInternalServerError
+		}
+		httpError(w, err.Error(), status)
+		return
+	}
 	log.Printf("[api] player %q joined game %s", req.PlayerName, req.Code)
 
 	w.Header().Set("Content-Type", "application/json")
