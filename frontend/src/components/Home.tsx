@@ -1,7 +1,7 @@
 import { useState } from 'react';
 
 interface Props {
-  onCreateGame: (name: string, password: string) => void;
+  onCreateGame: (name: string) => void;
   onJoinGame: (name: string, code: string) => void;
   error: string;
 }
@@ -13,14 +13,10 @@ export function Home({ onCreateGame, onJoinGame, error }: Props) {
   });
   const [name, setName] = useState('');
   const [code, setCode] = useState(joinCode);
-  const [accessCode, setAccessCode] = useState(() => localStorage.getItem('drawl-access-code') || '');
   const [mode, setMode] = useState<'menu' | 'create' | 'join'>(joinCode ? 'join' : 'menu');
 
   const handleCreate = () => {
-    if (name.trim()) {
-      localStorage.setItem('drawl-access-code', accessCode);
-      onCreateGame(name.trim(), accessCode);
-    }
+    if (name.trim()) onCreateGame(name.trim());
   };
 
   const handleJoin = () => {
@@ -54,12 +50,6 @@ export function Home({ onCreateGame, onJoinGame, error }: Props) {
             onChange={e => setName(e.target.value)}
             maxLength={20}
             autoFocus
-          />
-          <input
-            type="text"
-            placeholder="Access code"
-            value={accessCode}
-            onChange={e => setAccessCode(e.target.value)}
             onKeyDown={e => e.key === 'Enter' && handleCreate()}
           />
           <div className="form-buttons">

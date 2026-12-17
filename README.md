@@ -56,6 +56,11 @@ Open `http://localhost:5173`.
 |---|---|
 | `PORT` | Backend port (default `8080`) |
 | `OPENAI_API_KEY` | Enables AI bot players. Without it, bots submit placeholders. |
+| `GEO_ALLOWLIST_FILES` | Comma-separated CIDR list files; only IPs in these ranges (plus loopback/private) may create games. Unset = anywhere. The Docker image sets this to UK ranges from ipdeny.com. |
+| `DAILY_GAME_LIMIT` | Games each IP may create per rolling 24h (default `5`, `0` = unlimited). |
+| `GLOBAL_DAILY_GAME_LIMIT` | Games all IPs together may create per rolling 24h (default `0` = unlimited). |
+
+Client IPs are taken from Fly.io's `Fly-Client-IP` header, falling back to the connection address. Limits are held in memory, so they reset when the machine restarts.
 
 Copy `.env.example` or create `.env` in the project root.
 

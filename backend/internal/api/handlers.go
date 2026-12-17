@@ -2,6 +2,7 @@ package api
 
 import (
 	"drawl/internal/game"
+	"drawl/internal/geo"
 	"drawl/internal/hub"
 	"drawl/internal/ws"
 	"encoding/json"
@@ -11,15 +12,15 @@ import (
 )
 
 type Handlers struct {
-	Hub          *hub.Hub
-	Registry     *ws.ClientRegistry
-	AI           game.AIHandler
-	GamePassword string
+	Hub       *hub.Hub
+	Registry  *ws.ClientRegistry
+	AI        game.AIHandler
+	Geo       *geo.Allowlist // nil = no location restriction
+	GameLimit *RateLimiter   // nil = no limit on game creation
 }
 
 type createGameRequest struct {
 	PlayerName string `json:"playerName"`
-	Password   string `json:"password"`
 }
 
 type createGameResponse struct {
@@ -29,13 +30,16 @@ type createGameResponse struct {
 }
 
 func (h *Handlers) CreateGame(w http.ResponseWriter, r *http.Request) {
+	ip := clientIP(r)
+	if h.Geo != nil && !h.Geo.Allowed(ip) {
+		log.Printf("[api] create rejected: ip=%s outside allowed region", ip)
+		httpError(w, "sorry, new games can only be created from the UK", http.StatusForbidden)
+		return
+	}
+
 	var req createGameRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		httpError(w, "invalid request", http.StatusBadRequest)
-		return
-	}
-	if h.GamePassword != "" && req.Password != h.GamePassword {
-		httpError(w, "wrong password", http.StatusUnauthorized)
 		return
 	}
 
@@ -46,6 +50,12 @@ func (h *Handlers) CreateGame(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(req.PlayerName) > 20 {
 		req.PlayerName = req.PlayerName[:20]
+	}
+
+	if h.GameLimit != nil && !h.GameLimit.Allow(ip) {
+		log.Printf("[api] create rejected: ip=%s hit daily game limit", ip)
+		httpError(w, "daily game limit reached, try again tomorrow", http.StatusTooManyRequests)
+		return
 	}
 
 	host := game.NewHumanPlayer(req.PlayerName)
