@@ -197,7 +197,7 @@
   .drawing-area .prompt-card { grid-area: prompt; justify-self: stretch; }
   .drawing-area .easel-frame {
     grid-area: canvas;
-    width: min(560px, max(360px, calc(100dvh - 180px)));
+    width: min(560px, max(360px, calc(100svh - 180px)));
   }
   .drawing-area .toolbar { grid-area: tools; width: 100%; }
   .drawing-area .btn-submit { grid-area: done; width: 100%; }
@@ -206,7 +206,9 @@
 /* A wooden frame around the canvas */
 .easel-frame,
 .gallery-frame {
-  width: min(100%, 560px, max(300px, calc(100dvh - 380px)));
+  /* svh, not dvh: the small viewport height stays put as mobile browser
+     toolbars slide in and out while scrolling, so the canvas doesn't resize. */
+  width: min(100%, 560px, max(300px, calc(100svh - 380px)));
   padding: 12px;
   border: var(--line) solid var(--ink);
   border-radius: 12px;

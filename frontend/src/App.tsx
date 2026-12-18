@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useWebSocket, CLOSE_CONNECTED_ELSEWHERE } from './hooks/useWebSocket';
 import { useGameState } from './hooks/useGameState';
+import { useSceneTransition } from './hooks/useSceneTransition';
 import { Home } from './components/Home';
 import { Lobby } from './components/Lobby';
 import { GamePlay } from './components/GamePlay';
@@ -83,15 +84,18 @@ export default function App() {
     dispatch({ type: 'set_screen', screen: 'home' });
   };
 
-  // A new scene (a new screen, or a new turn) gets a paint swoosh.
+  // A new scene (a new screen, or a new turn) gets a paint swoosh, and only
+  // appears once the paint has covered the old one.
   const sceneKey = state.screen === 'playing' ? `playing:${state.round}` : state.screen;
+  const { view, changing } = useSceneTransition(state, sceneKey);
   const me = state.players.find(p => p.id === state.playerId);
 
   return (
     <>
       <Backdrop />
       <SceneSwoosh sceneKey={sceneKey} />
-      <div className="app">
+      {/* The old scene can't be used while it's being painted over. */}
+      <div className="app" inert={changing}>
         {reconnecting && state.screen !== 'home' && (
           <div className="toast" role="status">
             <Robot avatar={me?.avatar} seed={state.playerId} size={36} motion="dizzy" />
@@ -100,62 +104,62 @@ export default function App() {
           </div>
         )}
 
-        {state.screen === 'home' && (
+        {view.screen === 'home' && (
           <Home
             onCreateGame={handleCreateGame}
             onJoinGame={handleJoinGame}
-            error={state.error}
+            error={view.error}
             pending={pending}
           />
         )}
 
-        {state.screen === 'lobby' && (
+        {view.screen === 'lobby' && (
           <Lobby
-            code={state.code}
-            players={state.players}
-            hostId={state.hostId}
-            playerId={state.playerId}
+            code={view.code}
+            players={view.players}
+            hostId={view.hostId}
+            playerId={view.playerId}
             onStart={() => send(MSG_START_GAME)}
             onAddAI={() => send(MSG_ADD_AI)}
             onKick={(id) => send(MSG_KICK_PLAYER, { playerId: id })}
           />
         )}
 
-        {state.screen === 'playing' && (
+        {view.screen === 'playing' && (
           <GamePlay
-            round={state.round}
-            totalRounds={state.totalRounds}
-            turnType={state.turnType}
-            prompt={state.prompt}
-            timeRemaining={state.timeRemaining}
-            timeLimit={state.timeLimit}
-            waiting={state.waiting}
-            players={state.players}
-            playerId={state.playerId}
+            round={view.round}
+            totalRounds={view.totalRounds}
+            turnType={view.turnType}
+            prompt={view.prompt}
+            timeRemaining={view.timeRemaining}
+            timeLimit={view.timeLimit}
+            waiting={view.waiting}
+            players={view.players}
+            playerId={view.playerId}
             onSubmitDrawing={(drawing) => send(MSG_SUBMIT_DRAWING, { drawing })}
             onSubmitGuess={(guess) => send(MSG_SUBMIT_GUESS, { guess })}
           />
         )}
 
-        {state.screen === 'reveal' && (
+        {view.screen === 'reveal' && (
           <Reveal
-            chains={state.chains}
-            players={state.players}
-            scores={state.scores}
-            playerId={state.playerId}
-            hostId={state.hostId}
-            favDrawing={state.favDrawing}
-            votingDone={state.votingDone}
-            waiting={state.waiting}
+            chains={view.chains}
+            players={view.players}
+            scores={view.scores}
+            playerId={view.playerId}
+            hostId={view.hostId}
+            favDrawing={view.favDrawing}
+            votingDone={view.votingDone}
+            waiting={view.waiting}
             onSubmitVotes={(successChains, favDrawing) => send(MSG_SUBMIT_VOTES, { successChains, favDrawing })}
             onPlayAgain={() => send(MSG_PLAY_AGAIN)}
             onHome={handleGoHome}
           />
         )}
 
-        {state.screen === 'ai_error' && (
+        {view.screen === 'ai_error' && (
           <AIError
-            message={state.aiError}
+            message={view.aiError}
             onRestart={handleGoHome}
           />
         )}
