@@ -19,8 +19,9 @@ type Player struct {
 	Type  PlayerType `json:"type"`
 	Token string     `json:"-"`
 	Index int        `json:"index"`
-	// Avatar names the robot the player appears as; no two players in a
-	// game share one.
+	// Avatar names the portrait the player appears as: a person for humans,
+	// their character's robot for AI players. No two players in a game share
+	// one.
 	Avatar string `json:"avatar"`
 	// Tagline describes an AI player's character; empty for humans.
 	Tagline string `json:"tagline,omitempty"`

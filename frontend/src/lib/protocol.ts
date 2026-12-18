@@ -34,7 +34,7 @@ export interface Player {
   name: string;
   type: number; // 0 = human, 1 = AI
   index: number;
-  avatar?: string; // robot portrait, unique within a game
+  avatar?: string; // portrait (a person for humans, a robot for AI players), unique within a game
   tagline?: string; // AI characters only
 }
 

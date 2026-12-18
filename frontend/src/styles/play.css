@@ -420,7 +420,7 @@
   line-height: 1;
   color: var(--sky);
   -webkit-text-stroke: 2px var(--ink);
-  animation: robot-dizzy 2s ease-in-out infinite;
+  animation: avatar-dizzy 2s ease-in-out infinite;
 }
 
 .guess-form {

@@ -63,16 +63,17 @@ func NewGameState(code string, host *Player) *GameState {
 		VotesSubmitted: make(map[string]bool),
 	}
 	if host.Avatar == "" {
-		host.Avatar = gs.randomFreeAvatar()
+		host.Avatar = gs.randomFreeAvatar(HumanAvatars)
 	}
 	return gs
 }
 
-// AddPlayer adds p to the game, giving them an avatar no one else has unless
-// they already have one (an AI player's comes with its character).
+// AddPlayer adds p to the game, giving them a human avatar no one else has
+// unless they already have one (an AI player's robot comes with its
+// character).
 func (gs *GameState) AddPlayer(p *Player) {
 	if p.Avatar == "" {
-		p.Avatar = gs.randomFreeAvatar()
+		p.Avatar = gs.randomFreeAvatar(HumanAvatars)
 	}
 	p.Index = len(gs.Players)
 	gs.Players = append(gs.Players, p)

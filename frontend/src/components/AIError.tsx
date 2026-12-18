@@ -1,4 +1,4 @@
-import { Robot } from './Robot';
+import { Avatar } from './Avatar';
 import { HomeIcon } from './Icons';
 
 interface Props {
@@ -13,7 +13,7 @@ export function AIError({ message, onRestart }: Props) {
         <span className="smoke smoke--1" />
         <span className="smoke smoke--2" />
         <span className="smoke smoke--3" />
-        <Robot avatar="steel" size={160} motion="dizzy" />
+        <Avatar avatar="steel" size={160} motion="dizzy" />
       </div>
       <section className="panel panel--taped ai-error-card" role="alert">
         <h1 className="ai-error-title">A robot short-circuited</h1>

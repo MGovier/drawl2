@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react';
 import { Chain, Player, TURN_DRAW } from '../lib/protocol';
-import { robotForPlayer } from '../lib/robots';
-import { Robot } from './Robot';
+import { avatarForPlayer } from '../lib/avatars';
+import { Avatar } from './Avatar';
 import { StarIcon, ThumbIcon } from './Icons';
 
 interface Props {
@@ -24,17 +24,17 @@ export function ChainCard({
 }: Props) {
   const getPlayerName = (id: string) => players.find(p => p.id === id)?.name || 'Someone who left';
   const owner = getPlayerName(chain.ownerId);
-  const ownerRobot = robotForPlayer(players, chain.ownerId);
+  const ownerAvatar = avatarForPlayer(players, chain.ownerId);
   const titleId = `chain-${chainIndex}-title`;
 
   return (
     <article
       className={`chain-card panel${voted ? ' chain-card--voted' : ''}`}
-      style={{ '--accent': ownerRobot.color } as CSSProperties}
+      style={{ '--accent': ownerAvatar.color } as CSSProperties}
       aria-labelledby={titleId}
     >
       <header className="chain-header">
-        <Robot avatar={ownerRobot.key} size={56} motion="idle" delay={chainIndex * 0.6} />
+        <Avatar avatar={ownerAvatar.key} size={56} motion="idle" delay={chainIndex * 0.6} />
         <div className="chain-title">
           <h3 id={titleId}>{owner}’s chain</h3>
           <p className="chain-word">
@@ -62,16 +62,16 @@ export function ChainCard({
           const isFavSelected = favouriteKey === entryKey;
           const isWinner = winnerKey === entryKey;
           const name = getPlayerName(entry.playerId);
-          const r = robotForPlayer(players, entry.playerId);
+          const a = avatarForPlayer(players, entry.playerId);
 
           return (
             <li
               key={i}
               className={`chain-entry chain-entry--${isDrawing ? 'drawing' : 'guess'}`}
-              style={{ '--i': i, '--accent': r.color } as CSSProperties}
+              style={{ '--i': i, '--accent': a.color } as CSSProperties}
             >
               <div className="chain-entry-who">
-                <Robot avatar={r.key} size={40} motion="still" />
+                <Avatar avatar={a.key} size={40} motion="still" />
                 <span className="chain-player">
                   {name} <span className="muted">{isDrawing ? 'drew' : 'guessed'}</span>
                 </span>
