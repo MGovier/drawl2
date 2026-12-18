@@ -8,9 +8,21 @@ import (
 	"io"
 	"log"
 	"net/http"
+
+	"drawl/internal/game"
 )
 
-func (h *Handler) DrawPrompt(prompt string) (string, error) {
+// drawImagePrompt asks for a rushed party-game doodle of prompt, drawn in
+// c's style when there is a character.
+func drawImagePrompt(prompt string, c *game.Character) string {
+	style := ""
+	if c != nil && c.DrawStyle != "" {
+		style = " " + c.DrawStyle + " Keep that quirk small: the subject must still be the clear focus."
+	}
+	return fmt.Sprintf("A quick, messy doodle drawn in 30 seconds by someone bad at drawing, on a plain white background. Drawn with thick wobbly marker pen lines in only black, red, blue, green or yellow. The drawing is a rough attempt at '%s'. It should look like a real person's rushed Pictionary sketch — stick figures, wonky shapes, uneven lines, childlike proportions.%s No shading, no detail, no text, no labels, no speech bubbles. Just simple crude outlines.", prompt, style)
+}
+
+func (h *Handler) DrawPrompt(prompt string, c *game.Character) (string, error) {
 	if prompt == "" || prompt == "???" {
 		return "", nil
 	}
@@ -22,7 +34,7 @@ func (h *Handler) DrawPrompt(prompt string) (string, error) {
 
 	body := map[string]any{
 		"model":      "gpt-image-2.6-flare",
-		"prompt":     fmt.Sprintf("A quick, messy doodle drawn in 30 seconds by someone bad at drawing, on a plain white background. Drawn with thick wobbly marker pen lines in only black, red, blue, green or yellow. The drawing is a rough attempt at '%s'. It should look like a real person's rushed Pictionary sketch — stick figures, wonky shapes, uneven lines, childlike proportions. No shading, no detail, no text, no labels, no speech bubbles. Just simple crude outlines.", prompt),
+		"prompt":     drawImagePrompt(prompt, c),
 		"n":          1,
 		"size":       "1024x1024",
 		"quality":    "low",

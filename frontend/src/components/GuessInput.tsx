@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { CheckIcon } from './Icons';
 
 interface Props {
   drawingDataUrl: string;
@@ -16,34 +17,45 @@ export function GuessInput({ drawingDataUrl, onSubmit }: Props) {
 
   return (
     <div className="guess-area">
-      <div className="guess-prompt">What is this drawing?</div>
+      <div className="prompt-card prompt-card--guess">
+        <span className="eyebrow">Your turn to guess</span>
+        <strong className="prompt-word">What is this?</strong>
+      </div>
 
-      <div className="guess-drawing">
+      <div className="gallery-frame">
         {drawingDataUrl ? (
-          <img src={drawingDataUrl} alt="Drawing to guess" className="guess-image" />
+          <img src={drawingDataUrl} alt="The drawing to guess" className="guess-image" />
         ) : (
-          <div className="guess-blank">No drawing submitted</div>
+          <div className="guess-blank">
+            <span className="guess-blank-mark" aria-hidden="true">?</span>
+            They didn’t draw anything! Have a wild guess.
+          </div>
         )}
       </div>
 
-      <div className="guess-form">
+      <form
+        className="guess-form"
+        onSubmit={e => { e.preventDefault(); handleSubmit(); }}
+      >
+        <label className="sr-only" htmlFor="guess">Your guess</label>
         <input
+          id="guess"
           type="text"
-          placeholder="Type your guess..."
+          placeholder="I think it’s…"
           value={guess}
           onChange={e => setGuess(e.target.value)}
           maxLength={100}
           autoFocus
-          onKeyDown={e => e.key === 'Enter' && handleSubmit()}
+          autoComplete="off"
         />
         <button
+          type="submit"
           className="btn btn-primary"
-          onClick={handleSubmit}
           disabled={!guess.trim()}
         >
-          Submit Guess
+          <CheckIcon /> Lock it in
         </button>
-      </div>
+      </form>
     </div>
   );
 }

@@ -4,7 +4,7 @@ A multiplayer drawing telephone game. Players take turns drawing prompts and gue
 
 ## How It Works
 
-1. **Lobby** — Host creates a game, shares the 5-letter code. Up to 8 players (human or AI bots) can join.
+1. **Lobby** — Host creates a game, shares the 5-letter code. Up to 8 players (human or AI bots) can join. Every player appears as one of eight robots; AI players are robot characters (Bristle, Pixel, Clunk, …) whose personalities flavour how they draw and guess (`backend/internal/game/characters.go`).
 2. **Rounds** — Each player gets their own chain starting with a random word. Rounds alternate between drawing and guessing. Each round, players rotate to a different chain, so everyone contributes to every chain.
 3. **Reveal & Voting** — After all rounds complete, the full chains are revealed. Players vote thumbs-up on chains that survived the telephone game (awarding a point to the chain owner) and pick a favourite drawing (bonus point to the artist).
 4. **Play Again** — Host can restart from the lobby with scores preserved.

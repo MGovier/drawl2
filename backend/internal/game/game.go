@@ -67,9 +67,11 @@ type OutgoingMessage struct {
 type SendFunc func(playerID string, msg OutgoingMessage)
 type BroadcastFunc func(msg OutgoingMessage)
 
+// AIHandler plays AI players' turns. c is the character the AI player plays
+// as, whose quirks flavour the result; it may be nil.
 type AIHandler interface {
-	GuessDrawing(imageDataURL string) (string, error)
-	DrawPrompt(prompt string) (string, error)
+	GuessDrawing(imageDataURL string, c *Character) (string, error)
+	DrawPrompt(prompt string, c *Character) (string, error)
 }
 
 type Game struct {
@@ -412,7 +414,7 @@ func (g *Game) handleAddAI(playerID string) {
 		g.sendError(playerID, "game is full")
 		return
 	}
-	ai := NewAIPlayer()
+	ai := g.State.NewAIPlayer()
 	g.State.AddPlayer(ai)
 	g.broadcast(OutgoingMessage{Type: MsgPlayerJoined, Data: map[string]interface{}{
 		"player": ai,
@@ -567,8 +569,10 @@ func (g *Game) handleAITurn(info TurnInfo, seq int) {
 	ai := g.ai
 	round := g.State.Round
 	playerName := "unknown"
+	var character *Character
 	if p := g.State.FindPlayer(info.PlayerID); p != nil {
 		playerName = p.Name
+		character = p.Character
 	}
 	g.mu.Unlock()
 
@@ -578,11 +582,11 @@ func (g *Game) handleAITurn(info TurnInfo, seq int) {
 		if info.TurnType == TurnGuess {
 			log.Printf("[game %s] AI %q guessing drawing (round %d, chain %d, prompt_size=%d)",
 				g.State.Code, playerName, round, info.ChainIdx, len(info.Prompt))
-			result, err = ai.GuessDrawing(info.Prompt)
+			result, err = ai.GuessDrawing(info.Prompt, character)
 		} else {
 			log.Printf("[game %s] AI %q drawing prompt=%q (round %d, chain %d)",
 				g.State.Code, playerName, info.Prompt, round, info.ChainIdx)
-			result, err = ai.DrawPrompt(info.Prompt)
+			result, err = ai.DrawPrompt(info.Prompt, character)
 		}
 	}
 

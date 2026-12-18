@@ -1,0 +1,487 @@
+/* ---------------------------------------------------------------------------
+   Drawl — "Sunny workshop"
+   A warm paper page, chunky ink outlines and hard sticker shadows, with paint
+   colours lifted from the robots and the logo.
+   ------------------------------------------------------------------------ */
+
+:root {
+  /* Paper & ink */
+  --paper: #f7ecd8;
+  --paper-deep: #efdfc3;
+  --card: #fffaf0;
+  --ink: #2b1a10;
+  --ink-soft: #6a4a33;
+  --ink-faint: rgba(43, 26, 16, 0.14);
+
+  /* Wood, from the logo's letters */
+  --wood-light: #d9a066;
+  --wood: #b9783f;
+  --wood-dark: #8a5428;
+
+  /* Paints, from the robots */
+  --mustard: #f4b942;
+  --mustard-soft: #fde7b0;
+  --teal: #3fb59b;
+  --teal-soft: #cdeee5;
+  --teal-deep: #176b5b;
+  --coral: #f07b6b;
+  --coral-soft: #fdd9d2;
+  --coral-deep: #b8392f;
+  --sky: #7cc0e3;
+  --sky-soft: #d6ecf7;
+  --plum: #9a78c4;
+  --tangerine: #ee8a3c;
+
+  /* Shape */
+  --line: 3px;
+  --radius: 16px;
+  --radius-sm: 10px;
+  --lift: 5px; /* depth of the hard shadow under raised things */
+  --shadow: 0 var(--lift) 0 var(--ink);
+
+  /* Type */
+  /* Pixel type only for big decorative headings; Fredoka for anything that
+     must be read exactly (buttons, codes, prompts, guesses, numbers). */
+  --font-pixel: 'Pixelify Sans', 'Fredoka Variable', system-ui, sans-serif;
+  --font-display: 'Fredoka Variable', 'Nunito Variable', system-ui, sans-serif;
+  --font-body: 'Nunito Variable', 'Nunito', system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  /* Motion */
+  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  color-scheme: light;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+input, textarea {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+}
+
+body {
+  font-family: var(--font-body);
+  font-size: 1.0625rem;
+  line-height: 1.45;
+  color: var(--ink);
+  background-color: var(--paper);
+  /* A faint dot grid, like a sketchbook page */
+  background-image:
+    radial-gradient(circle at center, var(--ink-faint) 1.2px, transparent 1.7px),
+    radial-gradient(ellipse at 50% 0%, rgba(255, 255, 255, 0.7), transparent 70%);
+  background-size: 24px 24px, 100% 100%;
+  background-attachment: fixed;
+  min-height: 100dvh;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+h1, h2 {
+  font-family: var(--font-pixel);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+}
+
+h3 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+}
+
+.app {
+  position: relative;
+  z-index: 1;
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 20px 20px 40px;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+.screen {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  animation: screen-in 0.55s var(--ease-out) both;
+}
+
+@keyframes screen-in {
+  from { opacity: 0; transform: translateY(18px) scale(0.98); }
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Keyboard focus: a dashed "selection" ring, like an art app's marquee. */
+:focus-visible {
+  outline: 3px dashed var(--ink);
+  outline-offset: 4px;
+}
+
+/* ---------------------------------------------------------------- Panels */
+
+.panel {
+  position: relative;
+  background: var(--card);
+  border: var(--line) solid var(--ink);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 20px;
+  width: 100%;
+}
+
+/* A strip of masking tape holding the panel to the page */
+.panel--taped::before {
+  content: '';
+  position: absolute;
+  top: -14px;
+  left: 50%;
+  width: 92px;
+  height: 26px;
+  transform: translateX(-50%) rotate(-3deg);
+  background: rgba(253, 231, 176, 0.85);
+  border-left: 2px dashed rgba(138, 84, 40, 0.25);
+  border-right: 2px dashed rgba(138, 84, 40, 0.25);
+  box-shadow: 0 1px 2px rgba(43, 26, 16, 0.15);
+}
+
+.eyebrow {
+  font-family: var(--font-display);
+  font-size: 0.85rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.screen-title {
+  font-family: var(--font-pixel);
+  font-size: clamp(2rem, 5vw, 2.8rem);
+  text-align: center;
+  text-shadow: 3px 3px 0 var(--mustard);
+}
+
+.muted {
+  color: var(--ink-soft);
+}
+
+.screen-header {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+/* --------------------------------------------------------------- Buttons */
+
+.btn {
+  --btn-bg: var(--card);
+  --btn-fg: var(--ink);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 10px 24px;
+  border: var(--line) solid var(--ink);
+  border-radius: 14px;
+  background: var(--btn-bg);
+  color: var(--btn-fg);
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.1;
+  cursor: pointer;
+  box-shadow: var(--shadow);
+  transition:
+    transform 0.25s var(--spring),
+    box-shadow 0.25s var(--spring),
+    background-color 0.15s;
+}
+
+@media (hover: hover) {
+  .btn:hover:not(:disabled) {
+    transform: translateY(-3px) rotate(-1deg);
+    box-shadow: 0 calc(var(--lift) + 3px) 0 var(--ink);
+  }
+  .btn:nth-child(even):hover:not(:disabled) {
+    transform: translateY(-3px) rotate(1deg);
+  }
+  .btn:hover:not(:disabled) .icon {
+    animation: icon-wiggle 0.5s var(--spring);
+  }
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(var(--lift));
+  box-shadow: 0 0 0 var(--ink);
+  transition-duration: 0.06s;
+}
+
+.btn:disabled {
+  --btn-bg: var(--paper-deep);
+  --btn-fg: var(--ink-soft);
+  border-color: var(--ink-soft);
+  border-style: dashed;
+  box-shadow: none;
+  transform: translateY(var(--lift));
+  cursor: not-allowed;
+}
+
+.btn[aria-busy="true"] {
+  cursor: progress;
+}
+
+.btn-primary { --btn-bg: var(--mustard); }
+.btn-teal { --btn-bg: var(--teal); }
+.btn-sky { --btn-bg: var(--sky); }
+.btn-coral { --btn-bg: var(--coral); }
+.btn-secondary { --btn-bg: var(--card); }
+
+.btn-big {
+  min-height: 60px;
+  font-size: 1.4rem;
+  padding: 12px 32px;
+}
+
+.btn-block {
+  width: 100%;
+}
+
+.btn-ghost {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--ink-soft);
+  font-family: var(--font-body);
+  font-size: 1rem;
+  font-weight: 800;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+
+@media (hover: hover) {
+  .btn-ghost:hover:not(:disabled) {
+    color: var(--ink);
+    box-shadow: none;
+    transform: none;
+  }
+}
+
+.btn-ghost:active:not(:disabled) {
+  transform: none;
+}
+
+.btn-ghost:disabled {
+  background: transparent;
+  border-color: transparent;
+  transform: none;
+}
+
+/* Small square button holding just an icon */
+.btn-icon {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0;
+  border-radius: 12px;
+  font-family: var(--font-body);
+  --lift: 4px;
+}
+
+@keyframes icon-wiggle {
+  0%, 100% { transform: rotate(0); }
+  30% { transform: rotate(-14deg) scale(1.15); }
+  60% { transform: rotate(10deg); }
+}
+
+.btn-spinner {
+  width: 1em;
+  height: 1em;
+  border: 3px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ---------------------------------------------------------------- Fields */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.field-label {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1rem;
+  letter-spacing: 0.04em;
+}
+
+input[type="text"] {
+  width: 100%;
+  min-height: 52px;
+  padding: 10px 16px;
+  border: var(--line) solid var(--ink);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 1.125rem;
+  font-weight: 700;
+  outline: none;
+  box-shadow: inset 0 3px 0 rgba(43, 26, 16, 0.08);
+  transition: box-shadow 0.2s, transform 0.2s var(--spring);
+}
+
+input[type="text"]::placeholder {
+  color: #9b8572;
+  font-weight: 600;
+}
+
+input[type="text"]:focus {
+  box-shadow: inset 0 3px 0 rgba(43, 26, 16, 0.08), 0 0 0 4px var(--mustard);
+}
+
+input[type="text"]:focus-visible {
+  outline: none;
+}
+
+/* ---------------------------------------------------------------- Badges */
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border: 2px solid var(--ink);
+  border-radius: 99px;
+  font-family: var(--font-display);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  line-height: 1.5;
+}
+
+.badge .icon {
+  width: 13px;
+  height: 13px;
+}
+
+.badge-host { background: var(--mustard); }
+.badge-ai { background: var(--sky); }
+.badge-you { background: var(--teal); }
+
+/* ----------------------------------------------------------------- Alerts */
+
+.alert {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 14px;
+  border: var(--line) solid var(--ink);
+  border-radius: 12px;
+  background: var(--coral-soft);
+  color: var(--ink);
+  font-weight: 700;
+  animation: alert-in 0.5s var(--spring) both;
+}
+
+.alert::before {
+  content: '!';
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--coral);
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+@keyframes alert-in {
+  0% { opacity: 0; transform: translateX(0) scale(0.9); }
+  30% { opacity: 1; transform: translateX(-8px) scale(1); }
+  50% { transform: translateX(7px); }
+  70% { transform: translateX(-4px); }
+  100% { transform: translateX(0); }
+}
+
+/* Connection-lost toast */
+.toast {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 16px 6px 8px;
+  border: var(--line) solid var(--ink);
+  border-radius: 99px;
+  background: var(--mustard-soft);
+  box-shadow: 0 4px 0 var(--ink);
+  font-weight: 800;
+  transform: translateX(-50%);
+  animation: toast-in 0.5s var(--spring) both;
+}
+
+.toast .robot {
+  --robot-size: 36px;
+}
+
+@keyframes toast-in {
+  from { transform: translate(-50%, -120%); }
+}
+
+/* Waiting dots */
+.dots span {
+  display: inline-block;
+  animation: dot-hop 1.2s ease-in-out infinite;
+}
+.dots span:nth-child(2) { animation-delay: 0.15s; }
+.dots span:nth-child(3) { animation-delay: 0.3s; }
+
+@keyframes dot-hop {
+  0%, 60%, 100% { transform: translateY(0); }
+  30% { transform: translateY(-5px); }
+}

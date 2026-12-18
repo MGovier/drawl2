@@ -38,10 +38,10 @@ func TestBudget_ExhaustedHandlerSkipsRequest(t *testing.T) {
 	h.budget.used = 1
 	h.budget.windowStart = time.Now()
 	// With the budget spent these return before any HTTP request is made.
-	if _, err := h.DrawPrompt("cat"); !errors.Is(err, errBudgetExhausted) {
+	if _, err := h.DrawPrompt("cat", nil); !errors.Is(err, errBudgetExhausted) {
 		t.Errorf("DrawPrompt err = %v, want errBudgetExhausted", err)
 	}
-	if _, err := h.GuessDrawing(encodePNG(t, 10, 10)); !errors.Is(err, errBudgetExhausted) {
+	if _, err := h.GuessDrawing(encodePNG(t, 10, 10), nil); !errors.Is(err, errBudgetExhausted) {
 		t.Errorf("GuessDrawing err = %v, want errBudgetExhausted", err)
 	}
 }

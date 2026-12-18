@@ -121,13 +121,13 @@ type blockingAI struct {
 	release chan struct{}
 }
 
-func (a *blockingAI) GuessDrawing(string) (string, error) {
+func (a *blockingAI) GuessDrawing(string, *Character) (string, error) {
 	a.started <- struct{}{}
 	<-a.release
 	return "late guess", nil
 }
 
-func (a *blockingAI) DrawPrompt(string) (string, error) {
+func (a *blockingAI) DrawPrompt(string, *Character) (string, error) {
 	a.started <- struct{}{}
 	<-a.release
 	return "", nil
