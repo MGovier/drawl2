@@ -1,7 +1,7 @@
 import { useRef, useEffect, useState, type CSSProperties } from 'react';
 import { Player, TURN_DRAW } from '../lib/protocol';
 import { DrawingCanvas, DrawingCanvasHandle } from './DrawingCanvas';
-import { GuessInput } from './GuessInput';
+import { GuessInput, GuessInputHandle } from './GuessInput';
 import { Timer } from './Timer';
 import { Robot } from './Robot';
 import { Dots } from './Decor';
@@ -27,13 +27,16 @@ export function GamePlay({
   onSubmitDrawing, onSubmitGuess,
 }: Props) {
   const canvasRef = useRef<DrawingCanvasHandle>(null);
+  const guessRef = useRef<GuessInputHandle>(null);
   const me = players.find(p => p.id === playerId);
   const drawing = turnType === TURN_DRAW;
 
+  // When the clock runs out, hand in whatever's there. The server waits a
+  // moment past the deadline for it before filling in a blank.
   useEffect(() => {
-    if (timeRemaining <= 0 && !waiting && turnType === TURN_DRAW) {
-      canvasRef.current?.submit();
-    }
+    if (timeRemaining > 0 || waiting) return;
+    if (turnType === TURN_DRAW) canvasRef.current?.submitNow();
+    else guessRef.current?.submitNow();
   }, [timeRemaining, waiting, turnType]);
 
   return (
@@ -65,7 +68,7 @@ export function GamePlay({
       ) : drawing ? (
         <DrawingCanvas key={round} ref={canvasRef} prompt={prompt} onSubmit={onSubmitDrawing} />
       ) : (
-        <GuessInput key={round} drawingDataUrl={prompt} onSubmit={onSubmitGuess} />
+        <GuessInput key={round} ref={guessRef} drawingDataUrl={prompt} onSubmit={onSubmitGuess} />
       )}
     </main>
   );

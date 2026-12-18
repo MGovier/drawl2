@@ -1,13 +1,21 @@
-import { useState } from 'react';
+import { useState, useImperativeHandle, forwardRef } from 'react';
 import { CheckIcon } from './Icons';
+
+export interface GuessInputHandle {
+  /** Sends whatever has been typed, e.g. when time runs out. */
+  submitNow: () => void;
+}
 
 interface Props {
   drawingDataUrl: string;
   onSubmit: (guess: string) => void;
 }
 
-export function GuessInput({ drawingDataUrl, onSubmit }: Props) {
+export const GuessInput = forwardRef<GuessInputHandle, Props>(function GuessInput({ drawingDataUrl, onSubmit }, ref) {
   const [guess, setGuess] = useState('');
+
+  // An empty guess is recorded as "???" by the server.
+  useImperativeHandle(ref, () => ({ submitNow: () => onSubmit(guess.trim()) }), [guess, onSubmit]);
 
   const handleSubmit = () => {
     if (guess.trim()) {
@@ -58,4 +66,4 @@ export function GuessInput({ drawingDataUrl, onSubmit }: Props) {
       </form>
     </div>
   );
-}
+});
