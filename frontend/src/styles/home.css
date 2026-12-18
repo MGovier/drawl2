@@ -1,0 +1,193 @@
+.home {
+  justify-content: center;
+  gap: 14px;
+  padding-top: 8px;
+}
+
+.tagline {
+  font-family: var(--font-pixel);
+  font-size: clamp(1.15rem, 3vw, 1.5rem);
+  font-weight: 600;
+  text-align: center;
+  animation: fade-up 0.6s var(--ease-out) 0.7s both;
+}
+
+.tagline-pop {
+  display: inline-block;
+  padding: 0 8px;
+  background: var(--coral);
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  transform: rotate(-2deg);
+  animation: tagline-wobble 4s ease-in-out 1.6s infinite;
+}
+
+@keyframes tagline-wobble {
+  0%, 88%, 100% { transform: rotate(-2deg); }
+  92% { transform: rotate(3deg) scale(1.06); }
+  96% { transform: rotate(-4deg); }
+}
+
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(12px); }
+}
+
+.home-stage {
+  position: relative;
+  width: 100%;
+  max-width: 400px;
+  margin-top: 18px;
+  animation: fade-up 0.6s var(--spring) 0.85s both;
+}
+
+.home-card {
+  padding: 28px 24px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.home-step {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  animation: step-in 0.4s var(--spring) both;
+}
+
+@keyframes step-in {
+  from { opacity: 0; transform: translateX(24px) rotate(1deg); }
+}
+
+.home-step-title {
+  font-size: 1.6rem;
+  text-align: center;
+}
+
+.form-buttons {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-top: 4px;
+}
+
+.code-input {
+  font-family: var(--font-display) !important;
+  font-size: 1.6rem !important;
+  letter-spacing: 0.4em;
+  text-transform: uppercase;
+  text-align: center;
+  padding-left: calc(16px + 0.4em) !important;
+}
+
+/* Robots standing either side of the card */
+.home-robot {
+  position: absolute;
+  bottom: 8px;
+  z-index: -1;
+}
+
+.home-robot--left {
+  left: -100px;
+}
+
+.home-robot--right {
+  right: -96px;
+}
+
+/* How to play */
+.how-to {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px 14px;
+  margin-top: 16px;
+  animation: fade-up 0.6s var(--ease-out) 1s both;
+}
+
+.how-to li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px 6px 6px;
+  background: var(--card);
+  border: 2px solid var(--ink);
+  border-radius: 99px;
+  font-size: 0.98rem;
+}
+
+.how-to li:nth-child(1) { transform: rotate(-1.5deg); }
+.how-to li:nth-child(2) { transform: rotate(1deg); }
+.how-to li:nth-child(3) { transform: rotate(-0.5deg); }
+
+.how-to-num {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+.how-to li:nth-child(1) .how-to-num { background: var(--mustard); }
+.how-to li:nth-child(2) .how-to-num { background: var(--sky); }
+.how-to li:nth-child(3) .how-to-num { background: var(--coral); }
+
+/* The crew of AI characters */
+.crew {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin-top: 20px;
+  text-align: center;
+}
+
+.crew-list {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 10px;
+}
+
+.crew-member {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 76px;
+  animation: crew-in 0.6s var(--spring) calc(1.1s + var(--i) * 0.07s) both;
+}
+
+@keyframes crew-in {
+  from { opacity: 0; transform: translateY(30px) scale(0.6); }
+}
+
+.crew-name {
+  font-family: var(--font-display);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.crew-note {
+  max-width: 420px;
+  font-size: 0.95rem;
+}
+
+@media (max-width: 720px) {
+  .home-robot {
+    display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .crew-member {
+    width: 68px;
+  }
+  .crew-member .robot {
+    --robot-size: 54px !important;
+  }
+}

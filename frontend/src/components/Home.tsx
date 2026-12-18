@@ -1,4 +1,8 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
+import { LogoHero } from './Logo';
+import { Robot } from './Robot';
+import { ROBOTS } from '../lib/robots';
+import { BrushIcon, PlusIcon } from './Icons';
 
 interface Props {
   onCreateGame: (name: string) => void;
@@ -26,83 +30,134 @@ export function Home({ onCreateGame, onJoinGame, error, pending }: Props) {
   };
 
   return (
-    <div className="home">
-      <h1 className="title">Drawl</h1>
-      <p className="subtitle">A multiplayer drawing game</p>
+    <main className="screen home">
+      <LogoHero />
+      <p className="tagline">
+        Draw it. Guess it. <span className="tagline-pop">Watch it go wrong.</span>
+      </p>
 
-      {error && <div className="error-msg">{error}</div>}
+      <div className="home-stage">
+        <Robot avatar="teal" size={118} motion="hop" className="home-robot home-robot--left" />
+        <Robot avatar="berry" size={110} motion="hop" delay={1.5} flip className="home-robot home-robot--right" />
 
-      {mode === 'menu' && (
-        <div className="menu-buttons">
-          <button className="btn btn-primary" onClick={() => setMode('create')}>
-            Create Game
-          </button>
-          <button className="btn btn-secondary" onClick={() => setMode('join')}>
-            Join Game
-          </button>
-        </div>
-      )}
+        <section className="panel panel--taped home-card" aria-label={mode === 'menu' ? 'Start playing' : mode === 'create' ? 'Create a game' : 'Join a game'}>
+          {error && <div className="alert" role="alert">{error}</div>}
 
-      {mode === 'create' && (
-        <div className="form">
-          <input
-            type="text"
-            placeholder="Your name"
-            value={name}
-            onChange={e => setName(e.target.value)}
-            maxLength={20}
-            autoFocus
-            onKeyDown={e => e.key === 'Enter' && handleCreate()}
-          />
-          <div className="form-buttons">
-            <button
-              className="btn btn-primary"
-              onClick={handleCreate}
-              disabled={!name.trim() || !!pending}
-              aria-busy={pending === 'create'}
+          {mode === 'menu' && (
+            <div className="home-step" key="menu">
+              <button className="btn btn-primary btn-big btn-block" onClick={() => setMode('create')}>
+                <BrushIcon /> Create a game
+              </button>
+              <button className="btn btn-teal btn-big btn-block" onClick={() => setMode('join')}>
+                <PlusIcon /> Join a game
+              </button>
+            </div>
+          )}
+
+          {mode === 'create' && (
+            <form
+              className="home-step"
+              key="create"
+              onSubmit={e => { e.preventDefault(); handleCreate(); }}
             >
-              {pending === 'create' ? <><span className="btn-spinner" aria-hidden="true" />Creating…</> : 'Create'}
-            </button>
-            <button className="btn btn-ghost" onClick={() => setMode('menu')} disabled={!!pending}>
-              Back
-            </button>
-          </div>
-        </div>
-      )}
+              <h2 className="home-step-title">New game</h2>
+              <label className="field">
+                <span className="field-label">Your name</span>
+                <input
+                  type="text"
+                  placeholder="e.g. Picasso"
+                  value={name}
+                  onChange={e => setName(e.target.value)}
+                  maxLength={20}
+                  autoFocus
+                  autoComplete="nickname"
+                />
+              </label>
+              <div className="form-buttons">
+                <button
+                  type="submit"
+                  className="btn btn-primary btn-block"
+                  disabled={!name.trim() || !!pending}
+                  aria-busy={pending === 'create'}
+                >
+                  {pending === 'create' ? <><span className="btn-spinner" aria-hidden="true" />Setting up…</> : 'Create'}
+                </button>
+                <button type="button" className="btn btn-ghost" onClick={() => setMode('menu')} disabled={!!pending}>
+                  Back
+                </button>
+              </div>
+            </form>
+          )}
 
-      {mode === 'join' && (
-        <div className="form">
-          <input
-            type="text"
-            placeholder="Your name"
-            value={name}
-            onChange={e => setName(e.target.value)}
-            maxLength={20}
-            autoFocus
-          />
-          <input
-            type="text"
-            placeholder="Game code"
-            value={code}
-            onChange={e => setCode(e.target.value.toUpperCase())}
-            maxLength={5}
-            onKeyDown={e => e.key === 'Enter' && handleJoin()}
-          />
-          <div className="form-buttons">
-            <button
-              className="btn btn-primary"
-              onClick={handleJoin}
-              disabled={!name.trim() || !code.trim() || !!pending}
-              aria-busy={pending === 'join'}
+          {mode === 'join' && (
+            <form
+              className="home-step"
+              key="join"
+              onSubmit={e => { e.preventDefault(); handleJoin(); }}
             >
-              {pending === 'join' ? <><span className="btn-spinner" aria-hidden="true" />Joining…</> : 'Join'}
-            </button>
-            <button className="btn btn-ghost" onClick={() => setMode('menu')} disabled={!!pending}>
-              Back
-            </button>
-          </div>
-        </div>
-      )}
-    </div>
+              <h2 className="home-step-title">Join a game</h2>
+              <label className="field">
+                <span className="field-label">Your name</span>
+                <input
+                  type="text"
+                  placeholder="e.g. Picasso"
+                  value={name}
+                  onChange={e => setName(e.target.value)}
+                  maxLength={20}
+                  autoFocus
+                  autoComplete="nickname"
+                />
+              </label>
+              <label className="field">
+                <span className="field-label">Game code</span>
+                <input
+                  type="text"
+                  className="code-input"
+                  placeholder="ABCDE"
+                  value={code}
+                  onChange={e => setCode(e.target.value.toUpperCase())}
+                  maxLength={5}
+                  autoComplete="off"
+                  autoCapitalize="characters"
+                  spellCheck={false}
+                />
+              </label>
+              <div className="form-buttons">
+                <button
+                  type="submit"
+                  className="btn btn-teal btn-block"
+                  disabled={!name.trim() || !code.trim() || !!pending}
+                  aria-busy={pending === 'join'}
+                >
+                  {pending === 'join' ? <><span className="btn-spinner" aria-hidden="true" />Joining…</> : 'Join'}
+                </button>
+                <button type="button" className="btn btn-ghost" onClick={() => setMode('menu')} disabled={!!pending}>
+                  Back
+                </button>
+              </div>
+            </form>
+          )}
+        </section>
+      </div>
+
+      <ol className="how-to">
+        <li><span className="how-to-num">1</span><span><strong>Draw</strong> a silly secret word</span></li>
+        <li><span className="how-to-num">2</span><span><strong>Guess</strong> what someone else drew</span></li>
+        <li><span className="how-to-num">3</span><span><strong>Laugh</strong> at how far it drifted</span></li>
+      </ol>
+
+      <section className="crew" aria-labelledby="crew-title">
+        <h2 id="crew-title" className="eyebrow">Meet the robot painters</h2>
+        <ul className="crew-list">
+          {ROBOTS.map((r, i) => (
+            <li key={r.key} className="crew-member" style={{ '--i': i } as CSSProperties}>
+              <Robot avatar={r.key} size={64} motion="idle" delay={i * 0.37} />
+              <span className="crew-name">{r.name}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="crew-note muted">Need more players? Add these robots to your game. Each one draws and guesses in its own style.</p>
+      </section>
+    </main>
   );
 }

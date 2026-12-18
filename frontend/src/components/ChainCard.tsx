@@ -1,4 +1,8 @@
+import type { CSSProperties } from 'react';
 import { Chain, Player, TURN_DRAW } from '../lib/protocol';
+import { robotForPlayer } from '../lib/robots';
+import { Robot } from './Robot';
+import { StarIcon, ThumbIcon } from './Icons';
 
 interface Props {
   chain: Chain;
@@ -10,65 +14,97 @@ interface Props {
   favouriteMode?: boolean;
   favouriteKey?: string;
   onFavourite?: (entryKey: string) => void;
+  /** The drawing everyone voted their favourite, once voting is over. */
+  winnerKey?: string;
 }
 
-export function ChainCard({ chain, chainIndex, players, voteMode, voted, onVoteSuccess, favouriteMode, favouriteKey, onFavourite }: Props) {
-  const getPlayerName = (id: string) => {
-    return players.find(p => p.id === id)?.name || 'Unknown';
-  };
-
+export function ChainCard({
+  chain, chainIndex, players, voteMode, voted, onVoteSuccess,
+  favouriteMode, favouriteKey, onFavourite, winnerKey,
+}: Props) {
+  const getPlayerName = (id: string) => players.find(p => p.id === id)?.name || 'Someone who left';
   const owner = getPlayerName(chain.ownerId);
+  const ownerRobot = robotForPlayer(players, chain.ownerId);
+  const titleId = `chain-${chainIndex}-title`;
 
   return (
-    <div className={`chain-card ${voted ? 'chain-voted' : ''}`}>
-      <div className="chain-header">
-        <strong>{owner}'s chain</strong>
-        <div className="chain-header-right">
-          <span className="chain-word">Original: "{chain.originalWord}"</span>
-          {voteMode && (
-            <button
-              className={`btn-vote ${voted ? 'btn-vote-active' : ''}`}
-              onClick={onVoteSuccess}
-              title="This chain survived!"
-            >
-              <span className="vote-icon">{voted ? '\u{1F44D}' : '\u{1F44D}'}</span>
-            </button>
-          )}
+    <article
+      className={`chain-card panel${voted ? ' chain-card--voted' : ''}`}
+      style={{ '--accent': ownerRobot.color } as CSSProperties}
+      aria-labelledby={titleId}
+    >
+      <header className="chain-header">
+        <Robot avatar={ownerRobot.key} size={56} motion="idle" delay={chainIndex * 0.6} />
+        <div className="chain-title">
+          <h3 id={titleId}>{owner}’s chain</h3>
+          <p className="chain-word">
+            Started as <strong>{chain.originalWord}</strong>
+          </p>
         </div>
-      </div>
-      <div className="chain-entries">
+        {voteMode && (
+          <button
+            className={`vote-btn${voted ? ' vote-btn--on' : ''}`}
+            onClick={onVoteSuccess}
+            aria-pressed={!!voted}
+            title="Did the word survive the chain?"
+          >
+            <ThumbIcon size={20} /> It survived!
+          </button>
+        )}
+      </header>
+
+      {voted && <span className="survived-stamp" aria-hidden="true">Survived!</span>}
+
+      <ol className="chain-entries">
         {chain.entries.map((entry, i) => {
           const entryKey = `${chainIndex}:${i}`;
           const isDrawing = entry.type === TURN_DRAW;
           const isFavSelected = favouriteKey === entryKey;
+          const isWinner = winnerKey === entryKey;
+          const name = getPlayerName(entry.playerId);
+          const r = robotForPlayer(players, entry.playerId);
 
           return (
-            <div key={i} className="chain-entry">
-              <div className="chain-entry-header">
-                <span className="chain-player">{getPlayerName(entry.playerId)}</span>
-                {favouriteMode && isDrawing && entry.drawing && onFavourite && (
-                  <button
-                    className={`btn-fav ${isFavSelected ? 'btn-fav-active' : ''}`}
-                    onClick={() => onFavourite(entryKey)}
-                    title="Pick as favourite drawing"
-                  >
-                    {isFavSelected ? '\u2605' : '\u2606'}
-                  </button>
-                )}
+            <li
+              key={i}
+              className={`chain-entry chain-entry--${isDrawing ? 'drawing' : 'guess'}`}
+              style={{ '--i': i, '--accent': r.color } as CSSProperties}
+            >
+              <div className="chain-entry-who">
+                <Robot avatar={r.key} size={40} motion="still" />
+                <span className="chain-player">
+                  {name} <span className="muted">{isDrawing ? 'drew' : 'guessed'}</span>
+                </span>
               </div>
+
               {isDrawing ? (
-                entry.drawing ? (
-                  <img src={entry.drawing} alt="drawing" className="chain-drawing" />
-                ) : (
-                  <div className="chain-blank">No drawing</div>
-                )
+                <div className={`chain-drawing-wrap${isFavSelected ? ' is-fav' : ''}${isWinner ? ' is-winner' : ''}`}>
+                  {entry.drawing ? (
+                    <img src={entry.drawing} alt={`${name}’s drawing`} className="chain-drawing" />
+                  ) : (
+                    <div className="chain-blank">Nothing drawn!</div>
+                  )}
+                  {isWinner && <span className="winner-ribbon">★ Crowd favourite</span>}
+                  {favouriteMode && entry.drawing && onFavourite && (
+                    <button
+                      className={`fav-btn${isFavSelected ? ' fav-btn--on' : ''}`}
+                      onClick={() => onFavourite(entryKey)}
+                      aria-pressed={isFavSelected}
+                      aria-label={`Favourite drawing: ${name}’s`}
+                      title="Pick as your favourite drawing"
+                    >
+                      <StarIcon filled={isFavSelected} size={24} />
+                      {isFavSelected && <span className="fav-burst" aria-hidden="true" />}
+                    </button>
+                  )}
+                </div>
               ) : (
-                <div className="chain-guess">"{entry.guess || '???'}"</div>
+                <p className="speech-bubble">{entry.guess || '???'}</p>
               )}
-            </div>
+            </li>
           );
         })}
-      </div>
-    </div>
+      </ol>
+    </article>
   );
 }

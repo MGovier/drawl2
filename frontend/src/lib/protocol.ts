@@ -34,7 +34,11 @@ export interface Player {
   name: string;
   type: number; // 0 = human, 1 = AI
   index: number;
+  avatar?: string; // robot portrait, unique within a game
+  tagline?: string; // AI characters only
 }
+
+export const PLAYER_AI = 1;
 
 export interface ChainEntry {
   playerId: string;

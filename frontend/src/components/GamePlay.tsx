@@ -1,8 +1,11 @@
-import { useRef, useEffect } from 'react';
-import { TURN_DRAW } from '../lib/protocol';
+import { useRef, useEffect, useState, type CSSProperties } from 'react';
+import { Player, TURN_DRAW } from '../lib/protocol';
 import { DrawingCanvas, DrawingCanvasHandle } from './DrawingCanvas';
 import { GuessInput } from './GuessInput';
 import { Timer } from './Timer';
+import { Robot } from './Robot';
+import { Dots } from './Decor';
+import easel from '../assets/easel.webp';
 
 interface Props {
   round: number;
@@ -12,16 +15,20 @@ interface Props {
   timeRemaining: number;
   timeLimit: number;
   waiting: boolean;
+  players: Player[];
+  playerId: string;
   onSubmitDrawing: (dataUrl: string) => void;
   onSubmitGuess: (guess: string) => void;
 }
 
 export function GamePlay({
   round, totalRounds, turnType, prompt,
-  timeRemaining, timeLimit, waiting,
+  timeRemaining, timeLimit, waiting, players, playerId,
   onSubmitDrawing, onSubmitGuess,
 }: Props) {
   const canvasRef = useRef<DrawingCanvasHandle>(null);
+  const me = players.find(p => p.id === playerId);
+  const drawing = turnType === TURN_DRAW;
 
   useEffect(() => {
     if (timeRemaining <= 0 && !waiting && turnType === TURN_DRAW) {
@@ -30,23 +37,65 @@ export function GamePlay({
   }, [timeRemaining, waiting, turnType]);
 
   return (
-    <div className="gameplay">
-      <div className="round-info">
-        Round {round + 1} of {totalRounds}
+    <main className="screen gameplay">
+      <h1 className="sr-only">
+        Round {round + 1} of {totalRounds}: {drawing ? 'draw' : 'guess'}
+      </h1>
+      <div className="hud panel">
+        <div className="hud-round">
+          <span className="eyebrow">Round {round + 1} of {totalRounds}</span>
+          <ol className="round-pips" aria-hidden="true">
+            {Array.from({ length: totalRounds }, (_, i) => (
+              <li
+                key={i}
+                className={`round-pip${i < round ? ' round-pip--done' : ''}${i === round ? ' round-pip--now' : ''}`}
+                style={{ '--i': i } as CSSProperties}
+              />
+            ))}
+          </ol>
+        </div>
+        <span className={`mode-badge mode-badge--${drawing ? 'draw' : 'guess'}`} key={`${round}-${turnType}`}>
+          {drawing ? 'Draw!' : 'Guess!'}
+        </span>
+        <Timer remaining={timeRemaining} total={timeLimit} />
       </div>
 
-      <Timer remaining={timeRemaining} total={timeLimit} />
-
       {waiting ? (
-        <div className="waiting-screen">
-          <div className="waiting-spinner" />
-          <p>Waiting for other players...</p>
-        </div>
-      ) : turnType === TURN_DRAW ? (
-        <DrawingCanvas ref={canvasRef} prompt={prompt} onSubmit={onSubmitDrawing} />
+        <Waiting avatar={me?.avatar} seed={playerId} />
+      ) : drawing ? (
+        <DrawingCanvas key={round} ref={canvasRef} prompt={prompt} onSubmit={onSubmitDrawing} />
       ) : (
-        <GuessInput drawingDataUrl={prompt} onSubmit={onSubmitGuess} />
+        <GuessInput key={round} drawingDataUrl={prompt} onSubmit={onSubmitGuess} />
       )}
-    </div>
+    </main>
+  );
+}
+
+const QUIPS = [
+  'Stick figures are a valid art style.',
+  'Somewhere, a robot is drawing a horse badly.',
+  'Squinting at it helps. Probably.',
+  'Every masterpiece started as a scribble.',
+  'Legs are optional. So are arms.',
+  'Rumour has it Mallet only owns a hammer.',
+  'Abstract art counts. Tell them it\'s abstract.',
+];
+
+function Waiting({ avatar, seed }: { avatar?: string; seed: string }) {
+  const [quip, setQuip] = useState(() => Math.floor(Math.random() * QUIPS.length));
+  useEffect(() => {
+    const t = setInterval(() => setQuip(q => (q + 1) % QUIPS.length), 4500);
+    return () => clearInterval(t);
+  }, []);
+
+  return (
+    <section className="waiting panel panel--taped" role="status">
+      <div className="waiting-scene" aria-hidden="true">
+        <img src={easel} alt="" className="waiting-easel" />
+        <Robot avatar={avatar} seed={seed} size={120} motion="paint" />
+      </div>
+      <p className="waiting-title">Waiting for the other painters<Dots /></p>
+      <p className="waiting-quip muted" key={quip} aria-hidden="true">{QUIPS[quip]}</p>
+    </section>
   );
 }
