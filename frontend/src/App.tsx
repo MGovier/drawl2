@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useWebSocket, CLOSE_CONNECTED_ELSEWHERE } from './hooks/useWebSocket';
+import { useWebSocket, CLOSE_CONNECTED_ELSEWHERE, CLOSE_TOO_MANY_MESSAGES } from './hooks/useWebSocket';
 import { useGameState } from './hooks/useGameState';
 import { useSceneTransition } from './hooks/useSceneTransition';
 import { Home } from './components/Home';
@@ -38,7 +38,9 @@ export default function App() {
           type: 'connection_lost',
           message: reason === CLOSE_CONNECTED_ELSEWHERE
             ? 'You opened this game in another tab or window'
-            : 'Lost connection to the game',
+            : reason === CLOSE_TOO_MANY_MESSAGES
+              ? 'Disconnected for sending too many messages'
+              : 'Lost connection to the game',
         });
       },
     },
