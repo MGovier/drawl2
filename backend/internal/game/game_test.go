@@ -277,3 +277,40 @@ func TestInitialStateResumesPhase(t *testing.T) {
 		t.Errorf("after voting: got %v", got)
 	}
 }
+
+// Clients send what they have when the countdown hits zero, so a drawing that
+// arrives just after the deadline must be kept rather than replaced with the
+// blank the timer fills in. An empty guess sent at time-out is a missed turn.
+func TestSubmissionJustAfterDeadlineIsKept(t *testing.T) {
+	g, ps := newTestGame(t, nil, 2)
+	g.mu.Lock()
+	g.State.TurnTime = 1
+	g.mu.Unlock()
+	g.HandleMessage(ps[0].ID, IncomingMessage{Type: MsgStartGame})
+
+	time.Sleep(time.Second + 300*time.Millisecond) // past the deadline, inside the grace period
+	drawing := pngDataURL(t, 600, 600)
+	g.HandleMessage(ps[0].ID, msg(t, MsgSubmitDrawing, map[string]string{"drawing": drawing}))
+	g.HandleMessage(ps[1].ID, msg(t, MsgSubmitDrawing, map[string]string{"drawing": drawing}))
+
+	g.mu.Lock()
+	for i, c := range g.State.Chains {
+		if len(c.Entries) < 1 || c.Entries[0].Drawing != drawing {
+			t.Errorf("chain %d: late drawing was not kept", i)
+		}
+	}
+	round := g.State.Round
+	g.mu.Unlock()
+	if round != 1 {
+		t.Fatalf("round = %d, want 1 once both drawings are in", round)
+	}
+
+	g.HandleMessage(ps[0].ID, msg(t, MsgSubmitGuess, map[string]string{"guess": "  "}))
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for _, c := range g.State.Chains {
+		if len(c.Entries) == 2 && c.Entries[1].PlayerID == ps[0].ID && c.Entries[1].Guess != "???" {
+			t.Errorf("empty guess stored as %q, want ???", c.Entries[1].Guess)
+		}
+	}
+}

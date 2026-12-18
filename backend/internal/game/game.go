@@ -496,11 +496,20 @@ func (g *Game) stopTimer() {
 	}
 }
 
+// submitGrace is how long after a turn's deadline the server still accepts
+// submissions, so a drawing sent as the clock runs out isn't lost to the
+// blank the timer would otherwise fill in.
+const submitGrace = 3 * time.Second
+
 func (g *Game) startTimer() {
 	g.stopTimer()
 
-	g.turnDeadline = time.Now().Add(time.Duration(g.State.TurnTime) * time.Second)
-	g.timer = time.AfterFunc(time.Duration(g.State.TurnTime)*time.Second, func() {
+	turn := time.Duration(g.State.TurnTime) * time.Second
+	g.turnDeadline = time.Now().Add(turn)
+	// Clients send whatever they have when the countdown reaches zero, so
+	// wait a little past the deadline for those submissions to arrive before
+	// filling the rest with blanks.
+	g.timer = time.AfterFunc(turn+submitGrace, func() {
 		defer g.recoverPanic("turn timer")
 		g.mu.Lock()
 		defer g.mu.Unlock()
@@ -692,6 +701,10 @@ func (g *Game) handleSubmitGuess(playerID string, data json.RawMessage) {
 		return
 	}
 	d.Guess = Truncate(strings.TrimSpace(d.Guess), MaxGuessLen)
+	if d.Guess == "" {
+		// Sent when time ran out with nothing typed; same as a missed turn.
+		d.Guess = "???"
+	}
 	if g.State.Phase != PhasePlaying || !g.State.SubmitGuess(playerID, d.Guess) {
 		g.sendError(playerID, "cannot submit guess now")
 		return

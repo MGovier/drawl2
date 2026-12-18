@@ -24,7 +24,8 @@ const CANVAS_W = 600;
 const CANVAS_H = 600;
 
 export interface DrawingCanvasHandle {
-  submit: () => void;
+  /** Sends whatever is on the canvas, e.g. when time runs out. */
+  submitNow: () => void;
 }
 
 interface Props {
@@ -126,7 +127,13 @@ export const DrawingCanvas = forwardRef<DrawingCanvasHandle, Props>(function Dra
     onSubmit(canvas.toDataURL('image/png'));
   }, [onSubmit]);
 
-  useImperativeHandle(ref, () => ({ submit: handleSubmit }), [handleSubmit]);
+  // Out of time: send what's there, including a stroke still being drawn
+  // (its live preview is already on the canvas). An untouched canvas goes as
+  // an empty drawing, which the guesser sees as "didn't draw anything".
+  const hasInk = strokes.length > 0 || currentStroke.length > 0;
+  useImperativeHandle(ref, () => ({
+    submitNow: () => (hasInk ? handleSubmit() : onSubmit('')),
+  }), [hasInk, handleSubmit, onSubmit]);
 
   const colorName = COLORS.find(c => c.value === color)?.name ?? '';
 
