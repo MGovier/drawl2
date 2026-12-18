@@ -237,48 +237,48 @@
 .swoosh {
   position: fixed;
   inset: 0;
+  width: 100%;
+  height: 100%;
   z-index: 200;
   overflow: hidden;
   pointer-events: none;
 }
 
-/* Each stroke sweeps in, holds while all three cover the whole screen (the
-   new scene is swapped in underneath then: see useSceneTransition's
-   SCENE_COVER_MS), and sweeps off to reveal it. Strokes are far wider than
-   the screen, and overlap, so no corner peeks through while they hold. */
-.swoosh-stroke {
-  position: absolute;
-  left: 0;
-  width: 260vw;
-  border-radius: 50vh;
-  border: 4px solid var(--ink);
-  /* Bristle streaks */
-  background-image: repeating-linear-gradient(
-    180deg, rgba(255, 255, 255, 0.18) 0 6px, transparent 6px 14px, rgba(43, 26, 16, 0.08) 14px 17px, transparent 17px 26px
-  );
-  transform: translateX(-270vw) rotate(-4deg);
-  animation: swoosh 0.65s both;
+/* Each bristle is painted on from left to right (its head crosses the screen
+   while the paint behind it stays put), holds while every bristle covers the
+   screen (the new scene is swapped in underneath then: see
+   useSceneTransition's SCENE_COVER_MS), then lifts off from the left, its
+   tail crossing the screen to reveal the new scene behind it. With
+   pathLength 1 and a 1-on 2-off dash, an offset of 1 hides a bristle, 0
+   shows it whole, and -1 hides it again. The paths run past both edges of
+   the screen, so the head leaves the screen a little before 0 and the tail
+   only enters it a little after. */
+.swoosh-bristle {
+  fill: none;
+  stroke-linecap: round;
+  stroke-dasharray: 1 2;
+  stroke-dashoffset: 1;
+  animation: brush 0.56s both;
 }
 
-.swoosh-stroke:nth-child(1) { top: -28vh; height: 58vh; background-color: var(--mustard); }
-.swoosh-stroke:nth-child(2) { top: 18vh; height: 52vh; background-color: var(--teal); animation-delay: 0.03s; }
-.swoosh-stroke:nth-child(3) { top: 58vh; height: 62vh; background-color: var(--coral); animation-delay: 0.06s; }
+.swoosh-bristle--streak {
+  opacity: 0.55;
+}
 
-@keyframes swoosh {
+@keyframes brush {
   0% {
-    transform: translateX(-270vw) rotate(-4deg);
-    animation-timing-function: cubic-bezier(0.25, 0.8, 0.4, 1);
+    stroke-dashoffset: 1;
+    animation-timing-function: cubic-bezier(0.3, 0.3, 0.45, 1);
   }
-  32% {
-    transform: translateX(-80vw) rotate(-4deg);
-    animation-timing-function: linear;
+  44% {
+    stroke-dashoffset: 0;
   }
-  68% {
-    transform: translateX(-70vw) rotate(-4deg);
-    animation-timing-function: cubic-bezier(0.6, 0, 0.75, 0.3);
+  56% {
+    stroke-dashoffset: 0;
+    animation-timing-function: cubic-bezier(0.55, 0, 0.7, 0.7);
   }
   100% {
-    transform: translateX(110vw) rotate(-4deg);
+    stroke-dashoffset: -1;
   }
 }
 

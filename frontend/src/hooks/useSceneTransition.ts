@@ -1,20 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
 
-/** When to swap scenes: while the paint strokes all cover the screen. In
- * decor.css's swoosh, the last stroke arrives at 0.06s + 32% of 0.65s (268ms)
- * and the first starts leaving at 68% of 0.65s (442ms). */
-export const SCENE_COVER_MS = 350;
+/** When to swap scenes: while the brush strokes all cover the screen. In
+ * decor.css's brush animation, the bristles cover every screen shape from
+ * about 275ms until their tails start crossing it at about 350–425ms
+ * (sooner on very wide screens); swapping early in that window leaves slack
+ * for a slow render of the new scene. */
+export const SCENE_COVER_MS = 290;
 
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
 /**
- * Delays a change of scene until the paint swoosh has covered the screen.
+ * Delays a change of scene until the brush strokes have covered the screen.
  *
  * While `key` matches the scene on screen, `view` is simply `value`. When
  * `key` changes, `view` stays on the last value of the old scene (so the old
  * screen keeps showing, untouched, as the paint sweeps in) and switches to
- * the new value once the paint covers everything; the strokes then sweep off
- * to reveal it. With reduced motion there's no swoosh, so it switches at once.
+ * the new value once the paint covers everything; the strokes then lift off,
+ * their tails crossing the screen to reveal it. With reduced motion there's
+ * no swoosh, so it switches at once.
  */
 export function useSceneTransition<T>(value: T, key: string) {
   const [shownKey, setShownKey] = useState(key);

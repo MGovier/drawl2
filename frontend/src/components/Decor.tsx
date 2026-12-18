@@ -84,20 +84,94 @@ export function Backdrop() {
   );
 }
 
-/** Three paint strokes sweep across the screen whenever sceneKey changes
- * (but not when the page first loads). */
+const SWOOSH_COLORS = ['var(--mustard)', 'var(--teal)', 'var(--coral)'];
+const SWOOSH_BRISTLES = 11;
+
+/** One bristle of a brush stroke: a gentle curve across the screen, with its
+ * width, colour and start delay (in seconds). */
+type Bristle = { d: string; width: number; color: string; delay: number; streak?: boolean };
+
+/**
+ * Lays out three broad brush strokes across a w×h screen, each a bundle of
+ * overlapping bristles. Once every bristle is painted on they cover the whole
+ * screen, with a margin for their slant and bow; the bristles' staggered
+ * timing gives each stroke a ragged, dry-brush head and tail.
+ */
+function swooshBristles(w: number, h: number, seed: number): Bristle[] {
+  const rand = rng(seed);
+  const rise = Math.min(w * 0.07, h * 0.12); // climbs to the right, like a swiping arm
+  const bow = h * 0.025; // the ends sit lower than the middle
+  const margin = rise * 0.6 + bow + h * 0.05;
+  const overlap = h * 0.06;
+  const band = (h + 2 * margin + 2 * overlap) / 3;
+  const width = (band / SWOOSH_BRISTLES) * 2.1;
+  const pad = width + 24; // keeps the round caps off-screen at either end
+  const out: Bristle[] = [];
+  SWOOSH_COLORS.forEach((color, b) => {
+    const mid = -margin + band * (b + 0.5) - overlap * (b - 1);
+    const tilt = rise * (0.85 + rand() * 0.3);
+    const path = (y: number) => {
+      const y0 = y + tilt / 2 + bow;
+      const y2 = y - tilt / 2 + bow;
+      const yc = 2 * y - (y0 + y2) / 2; // so the curve passes through y mid-screen
+      return `M${-pad} ${y0.toFixed(1)}Q${w / 2} ${yc.toFixed(1)} ${w + pad} ${y2.toFixed(1)}`;
+    };
+    const start = b * 0.025;
+    const inner = band - width;
+    for (let i = 0; i < SWOOSH_BRISTLES; i++) {
+      const tone = rand();
+      out.push({
+        d: path(mid - inner / 2 + (inner * i) / (SWOOSH_BRISTLES - 1)),
+        width: width * (0.95 + rand() * 0.15),
+        color: tone < 0.25 ? `color-mix(in srgb, ${color} 92%, white)`
+          : tone > 0.8 ? `color-mix(in srgb, ${color} 93%, var(--ink))` : color,
+        delay: start + rand() * 0.035,
+      });
+    }
+    // Thin light and dark streaks left by single bristles
+    for (let i = 0; i < 5; i++) {
+      out.push({
+        d: path(mid + (rand() - 0.5) * (band - width * 0.6)),
+        width: 2 + rand() * Math.max(3, width * 0.08),
+        color: i % 2 ? `color-mix(in srgb, ${color} 55%, white)` : `color-mix(in srgb, ${color} 70%, var(--ink))`,
+        delay: start + rand() * 0.035,
+        streak: true,
+      });
+    }
+  });
+  return out;
+}
+
+function SwooshStrokes() {
+  const [{ w, h, bristles }] = useState(() => {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    return { w, h, bristles: swooshBristles(w, h, Math.floor(Math.random() * 1e6) + 1) };
+  });
+  return (
+    <svg className="swoosh" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden="true">
+      {bristles.map((s, i) => (
+        <path
+          key={i}
+          className={`swoosh-bristle${s.streak ? ' swoosh-bristle--streak' : ''}`}
+          d={s.d}
+          pathLength={1}
+          style={{ stroke: s.color, strokeWidth: s.width, animationDelay: `${s.delay}s` }}
+        />
+      ))}
+    </svg>
+  );
+}
+
+/** Three brush strokes paint across the screen whenever sceneKey changes
+ * (but not when the page first loads), then lift off to reveal the new
+ * scene. */
 export function SceneSwoosh({ sceneKey }: { sceneKey: string }) {
   const first = useRef(sceneKey);
   const changed = useRef(false);
   if (sceneKey !== first.current) changed.current = true;
   if (!changed.current) return null;
-  return (
-    <div key={sceneKey} className="swoosh" aria-hidden="true">
-      <span className="swoosh-stroke" />
-      <span className="swoosh-stroke" />
-      <span className="swoosh-stroke" />
-    </div>
-  );
+  return <SwooshStrokes key={sceneKey} />;
 }
 
 const CONFETTI_COLORS = ['var(--mustard)', 'var(--teal)', 'var(--coral)', 'var(--sky)', 'var(--plum)', 'var(--tangerine)'];
