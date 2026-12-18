@@ -29,11 +29,11 @@ func NewHandler(apiKey string, dailyLimit int) game.AIHandler {
 
 type noopHandler struct{}
 
-func (h *noopHandler) GuessDrawing(imageDataURL string) (string, error) {
+func (h *noopHandler) GuessDrawing(imageDataURL string, _ *game.Character) (string, error) {
 	return "???", nil
 }
 
-func (h *noopHandler) DrawPrompt(prompt string) (string, error) {
+func (h *noopHandler) DrawPrompt(prompt string, _ *game.Character) (string, error) {
 	return "", nil
 }
 

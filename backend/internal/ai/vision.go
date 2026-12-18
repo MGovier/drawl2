@@ -7,9 +7,21 @@ import (
 	"io"
 	"log"
 	"net/http"
+
+	"drawl/internal/game"
 )
 
-func (h *Handler) GuessDrawing(imageDataURL string) (string, error) {
+// guessPrompt asks what a party-game drawing shows, in c's voice when there
+// is a character.
+func guessPrompt(c *game.Character) string {
+	persona := ""
+	if c != nil && c.GuessStyle != "" {
+		persona = c.GuessStyle + " Let your personality flavour the guess, but make a genuine attempt at what the drawing shows. "
+	}
+	return persona + "This is a drawing from a telephone/Pictionary party game. The prompts are often funny phrases, British expressions, mild innuendos, silly situations, or absurd scenarios. What is this a drawing of? Reply with a short phrase (1-5 words), no punctuation. Be creative and don't be afraid to guess something funny or cheeky."
+}
+
+func (h *Handler) GuessDrawing(imageDataURL string, c *game.Character) (string, error) {
 	if imageDataURL == "" {
 		return "???", nil
 	}
@@ -34,7 +46,7 @@ func (h *Handler) GuessDrawing(imageDataURL string) (string, error) {
 				"content": []map[string]any{
 					{
 						"type": "input_text",
-						"text": "This is a drawing from a telephone/Pictionary party game. The prompts are often funny phrases, British expressions, mild innuendos, silly situations, or absurd scenarios. What is this a drawing of? Reply with a short phrase (1-5 words), no punctuation. Be creative and don't be afraid to guess something funny or cheeky.",
+						"text": guessPrompt(c),
 					},
 					{
 						"type":      "input_image",

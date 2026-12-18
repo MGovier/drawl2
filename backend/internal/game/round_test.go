@@ -187,7 +187,7 @@ func TestGetTurnInfos_Round1(t *testing.T) {
 func TestHumanPlayers(t *testing.T) {
 	host := NewHumanPlayer("Alice")
 	gs := NewGameState("TEST1", host)
-	gs.AddPlayer(NewAIPlayer())
+	gs.AddPlayer(gs.NewAIPlayer())
 	gs.AddPlayer(NewHumanPlayer("Bob"))
 
 	humans := gs.HumanPlayers()

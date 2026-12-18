@@ -52,7 +52,7 @@ type GameState struct {
 
 func NewGameState(code string, host *Player) *GameState {
 	host.Index = 0
-	return &GameState{
+	gs := &GameState{
 		Code:           code,
 		Phase:          PhaseLobby,
 		Players:        []*Player{host},
@@ -62,9 +62,18 @@ func NewGameState(code string, host *Player) *GameState {
 		Votes:          make(map[string]*PlayerVote),
 		VotesSubmitted: make(map[string]bool),
 	}
+	if host.Avatar == "" {
+		host.Avatar = gs.randomFreeAvatar()
+	}
+	return gs
 }
 
+// AddPlayer adds p to the game, giving them an avatar no one else has unless
+// they already have one (an AI player's comes with its character).
 func (gs *GameState) AddPlayer(p *Player) {
+	if p.Avatar == "" {
+		p.Avatar = gs.randomFreeAvatar()
+	}
 	p.Index = len(gs.Players)
 	gs.Players = append(gs.Players, p)
 }

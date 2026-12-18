@@ -81,7 +81,7 @@ func TestRemovePlayer_HostPromotion(t *testing.T) {
 func TestRemovePlayer_HostPromotionSkipsAI(t *testing.T) {
 	host := NewHumanPlayer("Alice")
 	gs := NewGameState("ABCDE", host)
-	ai := NewAIPlayer()
+	ai := gs.NewAIPlayer()
 	gs.AddPlayer(ai)
 	human := NewHumanPlayer("Bob")
 	gs.AddPlayer(human)

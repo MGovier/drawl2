@@ -94,7 +94,7 @@ func TestNewHumanPlayer_IDNotDerivedFromToken(t *testing.T) {
 func TestFindPlayerByToken_EmptyNeverMatchesAI(t *testing.T) {
 	host := NewHumanPlayer("Host")
 	gs := NewGameState("ABCDE", host)
-	gs.AddPlayer(NewAIPlayer())
+	gs.AddPlayer(gs.NewAIPlayer())
 	if p := gs.FindPlayerByToken(""); p != nil {
 		t.Errorf("empty token matched player %q", p.Name)
 	}

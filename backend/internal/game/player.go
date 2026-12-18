@@ -2,7 +2,6 @@ package game
 
 import (
 	crand "crypto/rand"
-	"math/rand"
 
 	"github.com/google/uuid"
 )
@@ -20,6 +19,14 @@ type Player struct {
 	Type  PlayerType `json:"type"`
 	Token string     `json:"-"`
 	Index int        `json:"index"`
+	// Avatar names the robot the player appears as; no two players in a
+	// game share one.
+	Avatar string `json:"avatar"`
+	// Tagline describes an AI player's character; empty for humans.
+	Tagline string `json:"tagline,omitempty"`
+	// Character is the persona an AI player draws and guesses as; nil for
+	// humans.
+	Character *Character `json:"-"`
 }
 
 // NewHumanPlayer creates a player with a public ID and a separate secret
@@ -34,31 +41,14 @@ func NewHumanPlayer(name string) *Player {
 	}
 }
 
-var botAdjectives = []string{
-	"Sneaky", "Fuzzy", "Wobbly", "Sparkly", "Grumpy",
-	"Zippy", "Dizzy", "Chunky", "Spooky", "Bouncy",
-	"Sassy", "Cranky", "Giggly", "Snooty", "Wacky",
-	"Funky", "Jolly", "Zappy", "Loopy", "Cheeky",
-}
-
-var botNouns = []string{
-	"Penguin", "Noodle", "Potato", "Cactus", "Walrus",
-	"Muffin", "Pickle", "Badger", "Waffle", "Goblin",
-	"Turnip", "Otter", "Pretzel", "Squid", "Toaster",
-	"Llama", "Pancake", "Moose", "Nugget", "Dingus",
-}
-
-func randomBotName() string {
-	adj := botAdjectives[rand.Intn(len(botAdjectives))]
-	noun := botNouns[rand.Intn(len(botNouns))]
-	return adj + " " + noun
-}
-
-func NewAIPlayer() *Player {
-	id := uuid.New().String()[:8]
+// newAIPlayer creates an AI player who plays as c.
+func newAIPlayer(c *Character) *Player {
 	return &Player{
-		ID:   id,
-		Name: randomBotName(),
-		Type: AIPlayer,
+		ID:        uuid.New().String()[:8],
+		Name:      c.Name,
+		Type:      AIPlayer,
+		Avatar:    c.Avatar,
+		Tagline:   c.Tagline,
+		Character: c,
 	}
 }
