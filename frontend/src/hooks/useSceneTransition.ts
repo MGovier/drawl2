@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 
 /** When to swap scenes: while the paint strokes all cover the screen. In
- * decor.css's swoosh, the last stroke arrives at 0.12s + 36% of 1.3s (588ms)
- * and the first starts leaving at 64% of 1.3s (832ms). */
-export const SCENE_COVER_MS = 680;
+ * decor.css's swoosh, the last stroke arrives at 0.06s + 32% of 0.65s (268ms)
+ * and the first starts leaving at 68% of 0.65s (442ms). */
+export const SCENE_COVER_MS = 350;
 
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 

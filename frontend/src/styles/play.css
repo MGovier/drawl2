@@ -199,6 +199,9 @@
     grid-area: canvas;
     width: min(560px, max(360px, calc(100svh - 180px)));
   }
+  .guess-area .gallery-frame {
+    width: min(100%, 560px, max(300px, calc(100svh - 380px)));
+  }
   .drawing-area .toolbar { grid-area: tools; width: 100%; }
   .drawing-area .btn-submit { grid-area: done; width: 100%; }
 }
@@ -206,9 +209,10 @@
 /* A wooden frame around the canvas */
 .easel-frame,
 .gallery-frame {
-  /* svh, not dvh: the small viewport height stays put as mobile browser
-     toolbars slide in and out while scrolling, so the canvas doesn't resize. */
-  width: min(100%, 560px, max(300px, calc(100svh - 380px)));
+  /* Full width on phones and tablets: tied to nothing that changes as mobile
+     browser toolbars slide in and out while scrolling, so it never resizes.
+     Wide screens fit it to the height instead (below). */
+  width: min(100%, 560px);
   padding: 12px;
   border: var(--line) solid var(--ink);
   border-radius: 12px;
