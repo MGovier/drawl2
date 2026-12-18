@@ -257,23 +257,23 @@
     180deg, rgba(255, 255, 255, 0.18) 0 6px, transparent 6px 14px, rgba(43, 26, 16, 0.08) 14px 17px, transparent 17px 26px
   );
   transform: translateX(-270vw) rotate(-4deg);
-  animation: swoosh 1.3s both;
+  animation: swoosh 0.65s both;
 }
 
 .swoosh-stroke:nth-child(1) { top: -28vh; height: 58vh; background-color: var(--mustard); }
-.swoosh-stroke:nth-child(2) { top: 18vh; height: 52vh; background-color: var(--teal); animation-delay: 0.06s; }
-.swoosh-stroke:nth-child(3) { top: 58vh; height: 62vh; background-color: var(--coral); animation-delay: 0.12s; }
+.swoosh-stroke:nth-child(2) { top: 18vh; height: 52vh; background-color: var(--teal); animation-delay: 0.03s; }
+.swoosh-stroke:nth-child(3) { top: 58vh; height: 62vh; background-color: var(--coral); animation-delay: 0.06s; }
 
 @keyframes swoosh {
   0% {
     transform: translateX(-270vw) rotate(-4deg);
     animation-timing-function: cubic-bezier(0.25, 0.8, 0.4, 1);
   }
-  36% {
+  32% {
     transform: translateX(-80vw) rotate(-4deg);
     animation-timing-function: linear;
   }
-  64% {
+  68% {
     transform: translateX(-70vw) rotate(-4deg);
     animation-timing-function: cubic-bezier(0.6, 0, 0.75, 0.3);
   }
