@@ -1,17 +1,17 @@
-/* ------------------------------------------------------------------ Robots */
+/* ----------------------------------------------------------------- Avatars */
 
-.robot {
-  --robot-size: 64px;
+.avatar {
+  --avatar-size: 64px;
   position: relative;
   display: inline-flex;
   align-items: flex-end;
   justify-content: center;
   flex: none;
-  width: var(--robot-size);
-  height: var(--robot-size);
+  width: var(--avatar-size);
+  height: var(--avatar-size);
 }
 
-.robot-body {
+.avatar-body {
   position: relative;
   display: flex;
   align-items: flex-end;
@@ -21,18 +21,18 @@
   transform-origin: 50% 100%;
 }
 
-.robot-body img {
+.avatar-body img {
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
   -webkit-user-drag: none;
 }
 
-.robot--flip .robot-body img {
+.avatar--flip .avatar-body img {
   transform: scaleX(-1);
 }
 
-.robot-shadow {
+.avatar-shadow {
   position: absolute;
   bottom: -3%;
   left: 50%;
@@ -44,16 +44,16 @@
 }
 
 /* Gentle breathing bob */
-.robot--idle .robot-body,
-.robot--drop .robot-body {
-  animation: robot-bob 2.8s ease-in-out calc(var(--robot-delay) * -1) infinite;
+.avatar--idle .avatar-body,
+.avatar--drop .avatar-body {
+  animation: avatar-bob 2.8s ease-in-out calc(var(--avatar-delay) * -1) infinite;
 }
-.robot--idle .robot-shadow,
-.robot--drop .robot-shadow {
-  animation: shadow-bob 2.8s ease-in-out calc(var(--robot-delay) * -1) infinite;
+.avatar--idle .avatar-shadow,
+.avatar--drop .avatar-shadow {
+  animation: shadow-bob 2.8s ease-in-out calc(var(--avatar-delay) * -1) infinite;
 }
 
-@keyframes robot-bob {
+@keyframes avatar-bob {
   0%, 100% { transform: translateY(0) rotate(0); }
   50% { transform: translateY(-5%) rotate(-2deg); }
 }
@@ -63,14 +63,14 @@
 }
 
 /* A hop every few seconds, with squash and stretch */
-.robot--hop .robot-body {
-  animation: robot-hop 3s var(--ease-out) calc(var(--robot-delay) * -1) infinite;
+.avatar--hop .avatar-body {
+  animation: avatar-hop 3s var(--ease-out) calc(var(--avatar-delay) * -1) infinite;
 }
-.robot--hop .robot-shadow {
-  animation: shadow-hop 3s var(--ease-out) calc(var(--robot-delay) * -1) infinite;
+.avatar--hop .avatar-shadow {
+  animation: shadow-hop 3s var(--ease-out) calc(var(--avatar-delay) * -1) infinite;
 }
 
-@keyframes robot-hop {
+@keyframes avatar-hop {
   0%, 52%, 100% { transform: translateY(0) scale(1, 1); }
   60% { transform: translateY(0) scale(1.1, 0.88); }
   72% { transform: translateY(-28%) scale(0.94, 1.08) rotate(-4deg); }
@@ -83,11 +83,11 @@
 }
 
 /* Dropping in from above when it first appears, then bobbing */
-.robot--drop {
-  animation: robot-drop 0.7s var(--spring) both;
+.avatar--drop {
+  animation: avatar-drop 0.7s var(--spring) both;
 }
 
-@keyframes robot-drop {
+@keyframes avatar-drop {
   0% { opacity: 0; transform: translateY(-80%) scale(0.6, 1.3); }
   55% { opacity: 1; transform: translateY(0) scale(1.15, 0.85); }
   75% { transform: translateY(-6%) scale(0.95, 1.05); }
@@ -95,32 +95,32 @@
 }
 
 /* Painting: a busy back-and-forth rock */
-.robot--paint .robot-body {
-  animation: robot-paint 0.9s ease-in-out calc(var(--robot-delay) * -1) infinite alternate;
+.avatar--paint .avatar-body {
+  animation: avatar-paint 0.9s ease-in-out calc(var(--avatar-delay) * -1) infinite alternate;
 }
 
-@keyframes robot-paint {
+@keyframes avatar-paint {
   from { transform: rotate(-5deg) translateX(-3%); }
   to { transform: rotate(5deg) translateX(3%) translateY(-3%); }
 }
 
 /* Dizzy: wobbling, with stars circling its head */
-.robot--dizzy .robot-body {
-  animation: robot-dizzy 1.6s ease-in-out infinite;
+.avatar--dizzy .avatar-body {
+  animation: avatar-dizzy 1.6s ease-in-out infinite;
 }
-.robot--dizzy::after {
+.avatar--dizzy::after {
   content: '✦  ✶  ✦';
   position: absolute;
   top: -6%;
   left: 50%;
   color: var(--mustard);
-  font-size: calc(var(--robot-size) * 0.14);
+  font-size: calc(var(--avatar-size) * 0.14);
   -webkit-text-stroke: 1px var(--ink);
   white-space: pre;
   animation: dizzy-stars 1.6s linear infinite;
 }
 
-@keyframes robot-dizzy {
+@keyframes avatar-dizzy {
   0%, 100% { transform: rotate(-7deg); }
   50% { transform: rotate(7deg) translateY(-2%); }
 }

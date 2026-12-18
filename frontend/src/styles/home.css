@@ -187,7 +187,7 @@
   .crew-member {
     width: 68px;
   }
-  .crew-member .robot {
-    --robot-size: 54px !important;
+  .crew-member .avatar {
+    --avatar-size: 54px !important;
   }
 }

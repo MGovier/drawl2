@@ -8,7 +8,7 @@ import { GamePlay } from './components/GamePlay';
 import { Reveal } from './components/Reveal';
 import { AIError } from './components/AIError';
 import { Backdrop, SceneSwoosh } from './components/Decor';
-import { Robot } from './components/Robot';
+import { Avatar } from './components/Avatar';
 import {
   MSG_ADD_AI, MSG_START_GAME, MSG_SUBMIT_DRAWING,
   MSG_SUBMIT_GUESS, MSG_KICK_PLAYER,
@@ -98,7 +98,7 @@ export default function App() {
       <div className="app" inert={changing}>
         {reconnecting && state.screen !== 'home' && (
           <div className="toast" role="status">
-            <Robot avatar={me?.avatar} seed={state.playerId} size={36} motion="dizzy" />
+            <Avatar avatar={me?.avatar} seed={state.playerId} size={36} motion="dizzy" />
             Connection lost. Reconnecting…
             <span className="btn-spinner" aria-hidden="true" />
           </div>

@@ -465,8 +465,8 @@ input[type="text"]:focus-visible {
   animation: toast-in 0.5s var(--spring) both;
 }
 
-.toast .robot {
-  --robot-size: 36px;
+.toast .avatar {
+  --avatar-size: 36px;
 }
 
 @keyframes toast-in {

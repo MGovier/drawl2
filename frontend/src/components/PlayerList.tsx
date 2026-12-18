@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react';
 import { Player, PLAYER_AI } from '../lib/protocol';
-import { robot } from '../lib/robots';
-import { Robot } from './Robot';
+import { avatar } from '../lib/avatars';
+import { Avatar } from './Avatar';
 import { CloseIcon, CrownIcon } from './Icons';
 
 interface Props {
@@ -19,15 +19,15 @@ export function PlayerList({ players, hostId, playerId, isHost, onKick, slots = 
   return (
     <ul className="player-slots">
       {players.map(p => {
-        const r = robot(p.avatar, p.id);
+        const a = avatar(p.avatar, p.id);
         const isAI = p.type === PLAYER_AI;
         return (
           <li
             key={p.id}
             className={`player-slot${p.id === playerId ? ' player-slot--you' : ''}`}
-            style={{ '--accent': r.color } as CSSProperties}
+            style={{ '--accent': a.color } as CSSProperties}
           >
-            <Robot avatar={p.avatar} seed={p.id} size={72} motion="drop" delay={p.index * 0.4} />
+            <Avatar avatar={p.avatar} seed={p.id} size={72} motion="drop" delay={p.index * 0.4} />
             <span className="player-slot-name">{p.name}</span>
             {isAI && p.tagline && <span className="player-slot-tagline">{p.tagline}</span>}
             <span className="player-slot-badges">

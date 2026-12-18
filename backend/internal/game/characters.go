@@ -2,9 +2,15 @@ package game
 
 import "math/rand"
 
-// Avatars are the robot portraits the frontend can draw. Every player in a
-// game gets a different one, so there are exactly MaxPlayers of them.
-var Avatars = []string{"teal", "gold", "steel", "sky", "peach", "slate", "tangerine", "berry"}
+// RobotAvatars are the robot portraits AI players appear as, one per
+// character. A game can be all AI apart from the host, so there are
+// MaxPlayers of them.
+var RobotAvatars = []string{"teal", "gold", "steel", "sky", "peach", "slate", "tangerine", "berry"}
+
+// HumanAvatars are the portraits human players appear as. A game can be all
+// humans, so there are MaxPlayers of them too. The two sets share no names,
+// so no two players in a game ever look alike.
+var HumanAvatars = []string{"overalls", "smock", "headscarf", "hoodie", "apron", "stripes", "beanie", "cardigan"}
 
 // Character is an AI player's persona. Each one owns an avatar, so an AI
 // player always looks like itself, and its quirks are written into the
@@ -90,14 +96,14 @@ func CharacterByAvatar(avatar string) *Character {
 	return nil
 }
 
-// freeAvatars lists the avatars no player in the game has yet.
-func (gs *GameState) freeAvatars() []string {
+// freeAvatars lists the avatars in pool that no player in the game has yet.
+func (gs *GameState) freeAvatars(pool []string) []string {
 	taken := make(map[string]bool, len(gs.Players))
 	for _, p := range gs.Players {
 		taken[p.Avatar] = true
 	}
 	var free []string
-	for _, a := range Avatars {
+	for _, a := range pool {
 		if !taken[a] {
 			free = append(free, a)
 		}
@@ -105,13 +111,14 @@ func (gs *GameState) freeAvatars() []string {
 	return free
 }
 
-// randomFreeAvatar picks an avatar nobody in the game has. Games hold at most
-// MaxPlayers, one per avatar, so one is free whenever a player can join; if
-// none is (which the player cap prevents), it falls back to any avatar.
-func (gs *GameState) randomFreeAvatar() string {
-	free := gs.freeAvatars()
+// randomFreeAvatar picks an avatar from pool that nobody in the game has.
+// Games hold at most MaxPlayers and each pool has that many, so one is free
+// whenever a player can join; if none is (which the player cap prevents), it
+// falls back to any avatar in the pool.
+func (gs *GameState) randomFreeAvatar(pool []string) string {
+	free := gs.freeAvatars(pool)
 	if len(free) == 0 {
-		return Avatars[rand.Intn(len(Avatars))]
+		return pool[rand.Intn(len(pool))]
 	}
 	return free[rand.Intn(len(free))]
 }
@@ -119,6 +126,6 @@ func (gs *GameState) randomFreeAvatar() string {
 // NewAIPlayer creates an AI player as a character whose avatar no one in the
 // game has yet. It isn't added to the game.
 func (gs *GameState) NewAIPlayer() *Player {
-	c := CharacterByAvatar(gs.randomFreeAvatar())
+	c := CharacterByAvatar(gs.randomFreeAvatar(RobotAvatars))
 	return newAIPlayer(c)
 }

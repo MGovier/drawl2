@@ -1,7 +1,7 @@
 import { useState, type CSSProperties } from 'react';
 import { LogoHero } from './Logo';
-import { Robot } from './Robot';
-import { ROBOTS } from '../lib/robots';
+import { Avatar } from './Avatar';
+import { ROBOTS } from '../lib/avatars';
 import { BrushIcon, PlusIcon } from './Icons';
 
 interface Props {
@@ -37,8 +37,8 @@ export function Home({ onCreateGame, onJoinGame, error, pending }: Props) {
       </p>
 
       <div className="home-stage">
-        <Robot avatar="teal" size={118} motion="hop" className="home-robot home-robot--left" />
-        <Robot avatar="berry" size={110} motion="hop" delay={1.5} flip className="home-robot home-robot--right" />
+        <Avatar avatar="teal" size={118} motion="hop" className="home-robot home-robot--left" />
+        <Avatar avatar="berry" size={110} motion="hop" delay={1.5} flip className="home-robot home-robot--right" />
 
         <section className="panel panel--taped home-card" aria-label={mode === 'menu' ? 'Start playing' : mode === 'create' ? 'Create a game' : 'Join a game'}>
           {error && <div className="alert" role="alert">{error}</div>}
@@ -151,7 +151,7 @@ export function Home({ onCreateGame, onJoinGame, error, pending }: Props) {
         <ul className="crew-list">
           {ROBOTS.map((r, i) => (
             <li key={r.key} className="crew-member" style={{ '--i': i } as CSSProperties}>
-              <Robot avatar={r.key} size={64} motion="idle" delay={i * 0.37} />
+              <Avatar avatar={r.key} size={64} motion="idle" delay={i * 0.37} />
               <span className="crew-name">{r.name}</span>
             </li>
           ))}

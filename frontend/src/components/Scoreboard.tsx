@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react';
 import { Player } from '../lib/protocol';
-import { robot } from '../lib/robots';
-import { Robot } from './Robot';
+import { avatar } from '../lib/avatars';
+import { Avatar } from './Avatar';
 import { CrownIcon } from './Icons';
 
 interface Props {
@@ -25,12 +25,12 @@ export function Scoreboard({ players, scores, playerId }: Props) {
             <li
               key={p.id}
               className={`scoreboard-row${leader ? ' scoreboard-row--leader' : ''}${p.id === playerId ? ' scoreboard-row--you' : ''}`}
-              style={{ '--i': i, '--accent': robot(p.avatar, p.id).color } as CSSProperties}
+              style={{ '--i': i, '--accent': avatar(p.avatar, p.id).color } as CSSProperties}
             >
               <span className="scoreboard-rank">
                 {leader ? <><CrownIcon size={20} /><span className="sr-only">Leader, rank {i + 1}</span></> : i + 1}
               </span>
-              <Robot avatar={p.avatar} seed={p.id} size={34} motion={leader ? 'hop' : 'still'} />
+              <Avatar avatar={p.avatar} seed={p.id} size={34} motion={leader ? 'hop' : 'still'} />
               <span className="scoreboard-name">
                 {p.name}
                 {p.id === playerId && <span className="sr-only"> (you)</span>}

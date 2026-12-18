@@ -3,7 +3,7 @@ import { Player, TURN_DRAW } from '../lib/protocol';
 import { DrawingCanvas, DrawingCanvasHandle } from './DrawingCanvas';
 import { GuessInput, GuessInputHandle } from './GuessInput';
 import { Timer } from './Timer';
-import { Robot } from './Robot';
+import { Avatar } from './Avatar';
 import { Dots } from './Decor';
 import easel from '../assets/easel.webp';
 
@@ -95,7 +95,7 @@ function Waiting({ avatar, seed }: { avatar?: string; seed: string }) {
     <section className="waiting panel panel--taped" role="status">
       <div className="waiting-scene" aria-hidden="true">
         <img src={easel} alt="" className="waiting-easel" />
-        <Robot avatar={avatar} seed={seed} size={120} motion="paint" />
+        <Avatar avatar={avatar} seed={seed} size={120} motion="paint" />
       </div>
       <p className="waiting-title">Waiting for the other painters<Dots /></p>
       <p className="waiting-quip muted" key={quip} aria-hidden="true">{QUIPS[quip]}</p>
