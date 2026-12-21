@@ -63,6 +63,7 @@ Open `http://localhost:5173`.
 | `WS_ALLOWED_ORIGINS` | Comma-separated extra origins (host patterns, e.g. `app.example.com`) allowed to open WebSockets. Same-origin connections are always allowed (including via the Vite dev proxy, which keeps the browser's Host); any other origin is rejected. Only needed if the frontend is served from a different origin. |
 | `CLOUDFLARE_IP_FILES` | Comma-separated Cloudflare CIDR list files. Requests from these ranges have their client IP read from `CF-Connecting-IP`. The Docker image sets this from cloudflare.com/ips. |
 | `CLOUDFLARE_ORIGIN_SECRET` | Shared secret (at least 32 characters) that our Cloudflare zone adds to every request in an `X-Origin-Auth` header. When set, any request that isn't from a Cloudflare address with this header gets a 403, so the app can't be reached directly at `drawl2.fly.dev`. Needs `CLOUDFLARE_IP_FILES`. Unset = direct requests allowed. See [Cloudflare setup](#cloudflare-setup). |
+| `REQUIRE_CLOUDFLARE` | `true` makes the server refuse to start without `CLOUDFLARE_ORIGIN_SECRET`, so production can't run open by mistake. Set in `fly.toml`; leave unset for local development. |
 
 The connecting IP is taken from Fly.io's `Fly-Client-IP` header (or the connection address). If that is a Cloudflare proxy, the real client IP comes from `CF-Connecting-IP`; the header is ignored from any other source, so it can't be spoofed by calling the Fly app directly. Rate limits group IPv6 addresses by their /64, since one connection usually owns a whole /64. Limits are held in memory, so they reset when the machine restarts.
 
@@ -75,7 +76,7 @@ Production traffic must come through Cloudflare. The Cloudflare IP ranges alone 
 3. In the Cloudflare dashboard, go to **Rules → Transform Rules → Modify Request Header** and create a rule for **All incoming requests** that **sets** the static header `X-Origin-Auth` to the secret.
 4. Then set it on Fly, which redeploys the app: `fly secrets set CLOUDFLARE_ORIGIN_SECRET=<secret>`.
 
-Do step 3 before step 4, or players are locked out until the rule exists. To rotate the secret, repeat steps 2–4; requests are refused between the two changes, so do them back to back.
+`fly.toml` sets `REQUIRE_CLOUDFLARE=true`, so a deploy without the secret fails to start rather than running reachable around Cloudflare. Do step 3 before step 4, or players are locked out until the rule exists. To rotate the secret, repeat steps 2–4; requests are refused between the two changes, so do them back to back.
 
 Games nobody is connected to are removed after 10 minutes, and at most 2,000 games are held at once.
 
@@ -91,6 +92,8 @@ cd frontend && npm run build   # outputs to frontend/dist/
 ## Protocol
 
 Communication is over a single WebSocket per player. Messages are JSON `{ type, data }`.
+
+Each connection may send 10 messages a second on average (bursts of 30); one that sends more is closed with the reason `too many messages`. Outgoing messages are queued per player and written by the connection's own goroutine, so a player who stops reading can't hold up their game; one that falls 256 messages or 8 MB behind is disconnected and may reconnect.
 
 **Client -> Server:** `start_game`, `submit_drawing`, `submit_guess`, `add_ai`, `kick_player`, `submit_votes`, `play_again`
 
